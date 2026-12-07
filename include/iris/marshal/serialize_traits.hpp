@@ -11,7 +11,8 @@
 
 #include <iris/string.hpp>
 #include <iris/ranges.hpp>
-#include <iris/container_traits.hpp>
+#include <iris/container/ranges.hpp>
+#include <iris/container/access.hpp>
 
 #include <iris/bits/specialization_of.hpp>
 
