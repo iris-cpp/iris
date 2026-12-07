@@ -40,6 +40,26 @@ concept has_same_allocator_type =
     allocator_aware<A> && allocator_aware<B> &&
     std::same_as<typename std::remove_cvref_t<A>::allocator_type, typename std::remove_cvref_t<B>::allocator_type>;
 
+// Users may specialize this on the cv-unqualified non-reference type
+template<class T>
+struct is_unordered_container
+    : std::bool_constant<
+        std::ranges::range<T> &&
+        requires {
+            typename T::hasher;
+            typename T::key_equal;
+        }
+    >
+{};
+
+template<class T>
+    requires (!std::same_as<T, std::remove_cvref_t<T>>)
+struct is_unordered_container<T> : is_unordered_container<std::remove_cvref_t<T>>
+{};
+
+template<class T>
+concept unordered_container = is_unordered_container<T>::value;
+
 namespace detail {
 
 template<class T>

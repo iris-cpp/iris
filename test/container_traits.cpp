@@ -23,6 +23,7 @@
 #include <list>
 #include <memory>
 #include <memory_resource>
+#include <functional>
 #include <span>
 #include <iterator>
 #include <ranges>
@@ -1118,4 +1119,59 @@ TEST_CASE("container: element_t")
     STATIC_CHECK(std::same_as<iris::container::element_t<std::vector<int>>, int>);
     STATIC_CHECK(std::same_as<iris::container::element_t<std::map<int, std::string>>, std::pair<int, std::string>>);
     STATIC_CHECK(std::same_as<iris::container::element_t<std::set<int>>, int>);
+}
+
+namespace unit_test {
+
+struct SpecializedUnorderedContainer
+{
+    int const* begin() const;
+    int const* end() const;
+};
+
+struct SpecializedOrderedContainer
+{
+    using hasher = std::hash<int>;
+    using key_equal = std::equal_to<int>;
+    int const* begin() const;
+    int const* end() const;
+};
+
+struct HashPolicy
+{
+    using hasher = std::hash<int>;
+    using key_equal = std::equal_to<int>;
+};
+
+} // unit_test
+
+template<>
+struct iris::container::is_unordered_container<unit_test::SpecializedUnorderedContainer> : std::true_type
+{};
+
+template<>
+struct iris::container::is_unordered_container<unit_test::SpecializedOrderedContainer> : std::false_type
+{};
+
+TEST_CASE("container: unordered_container")
+{
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_set<int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_multiset<int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_map<int, int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_multimap<int, int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_map<int, int> const&>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_map<int, int>&&>);
+
+    STATIC_CHECK(!iris::container::unordered_container<std::set<int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::map<int, int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::flat_map<int, int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::vector<int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::ranges::ref_view<std::unordered_map<int, int>>>);
+    STATIC_CHECK(!iris::container::unordered_container<unit_test::HashPolicy>);
+    STATIC_CHECK(!iris::container::unordered_container<int>);
+
+    STATIC_CHECK(iris::container::unordered_container<unit_test::SpecializedUnorderedContainer>);
+    STATIC_CHECK(iris::container::unordered_container<unit_test::SpecializedUnorderedContainer const&>);
+    STATIC_CHECK(!iris::container::unordered_container<unit_test::SpecializedOrderedContainer>);
+    STATIC_CHECK(!iris::container::unordered_container<unit_test::SpecializedOrderedContainer const&>);
 }
