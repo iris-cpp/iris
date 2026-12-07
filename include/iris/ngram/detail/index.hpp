@@ -10,7 +10,7 @@
 #include <iris/ngram/gram.hpp>
 
 #include <iris/default_init_allocator.hpp>
-#include <iris/container_traits.hpp>
+#include <iris/container/access.hpp>
 
 #include <string_view>
 #include <vector>

@@ -6,7 +6,8 @@
 #include <iris/config.hpp> // IWYU pragma: keep
 
 #include <iris/ranges.hpp>
-#include <iris/container_traits.hpp>
+#include <iris/container/ranges.hpp>
+#include <iris/container/access.hpp>
 
 #include <iris/marshal/serialize_traits.hpp>
 #include <iris/marshal/detail/field.hpp>
@@ -14,6 +15,7 @@
 #include <iris/alloy/utility.hpp>
 
 #include <string_view>
+#include <stdexcept>
 #include <bitset>
 
 namespace iris::marshal {

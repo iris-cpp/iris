@@ -6,13 +6,16 @@
 #include <iris/config.hpp> // IWYU pragma: keep
 
 #include <iris/requirements.hpp>
+#include <iris/container/traits.hpp>
 #include <iris/bits/specialization_of.hpp>
 #include <iris/bits/is_function_object.hpp>
 
 #include <functional>
 #include <ranges>
+#include <tuple>
 #include <utility>
 #include <concepts>
+#include <type_traits>
 
 #include <cstddef>
 #include <cstdint>
@@ -141,6 +144,26 @@ concept adl_hashable = requires(T const& x) {
 
 using adl_hashable_detail::adl_hashable;
 
+template<class T>
+concept element_wise_hashed_tuple =
+    is_ttp_specialization_of_v<T, std::pair> ||
+    is_ttp_specialization_of_v<T, std::tuple>;
+
+struct hash_value_fn;
+
+template<class T, class IndexSeq = std::make_index_sequence<std::tuple_size_v<T>>>
+struct hashed_tuple_traits;
+
+template<class T, std::size_t... Is>
+struct hashed_tuple_traits<T, std::index_sequence<Is...>>
+{
+    static constexpr bool hashable = (std::invocable<hash_value_fn const&, std::tuple_element_t<Is, T> const&> && ...);
+    static constexpr bool nothrow = (std::is_nothrow_invocable_v<hash_value_fn const&, std::tuple_element_t<Is, T> const&> && ...);
+};
+
+template<class T>
+concept hashable_tuple = element_wise_hashed_tuple<T> && hashed_tuple_traits<T>::hashable;
+
 // This must be CPO to find nested `hash_value` (not solvable with free function)
 struct hash_value_fn
 {
@@ -177,9 +200,32 @@ struct hash_value_fn
         auto it = std::ranges::begin(r);
         auto const se = std::ranges::end(r);
         for (; it != se; ++it) {
-            seed = iris::hash_combine(seed, hash_value_fn{}(*it));
+            std::size_t const element_hash = hash_value_fn{}(*it);
+            if constexpr (container::unordered_container<R>) {
+                // Requires a commutative combination, as equal unordered containers may iterate in different orders.
+                // A plain sum collides for `{1, 4}` and `{2, 3}` under identity hashes
+                seed += iris::hash_combine(0uz, element_hash);
+            } else {
+                seed = iris::hash_combine(seed, element_hash);
+            }
         }
         return seed;
+    }
+
+    template<class T>
+        requires (!adl_hashable<T>) && (!is_hash_enabled_v<T>) && hashable_tuple<T>
+    [[nodiscard]] static constexpr std::size_t operator()(T const& t)
+        noexcept(hashed_tuple_traits<T>::nothrow)
+    {
+        if constexpr (std::tuple_size_v<T> == 0) {
+            return 0;
+        } else {
+            return [&]<std::size_t I, std::size_t... Is>(std::index_sequence<I, Is...>) {
+                std::size_t seed = hash_value_fn{}(std::get<I>(t));
+                ((seed = iris::hash_combine(seed, hash_value_fn{}(std::get<Is>(t)))), ...);
+                return seed;
+            }(std::make_index_sequence<std::tuple_size_v<T>>{});
+        }
     }
 };
 

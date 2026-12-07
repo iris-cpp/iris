@@ -9,14 +9,21 @@
 #include <iris/fixed_string.hpp>
 #include <iris/exception.hpp>
 #include <iris/hash.hpp>
+#include <iris/container/traits.hpp>
 
 #include <concepts>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <tuple>
 #include <type_traits>
 #include <ranges>
+#include <array>
 #include <vector>
+#include <map>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace unit_test {
 
@@ -606,6 +613,113 @@ TEST_CASE("hash")
         static_assert(std::ranges::input_range<HashSpecializedRange const>);
         CHECK(iris::hash_value(HashSpecializedRange{}) == 114514uz); // NOT `0`
     }
+}
+
+struct AdlHashed
+{
+    friend std::size_t hash_value(AdlHashed const&) { return 42; }
+};
+
+struct NotHashable {};
+
+struct TupleLikeRecord
+{
+    int id = 0;
+    int value = 0;
+
+    template<std::size_t I>
+    int const& get() const { return I == 0 ? id : value; }
+};
+
+struct ListedUnorderedSet
+{
+    std::vector<int> elements;
+
+    auto begin() const { return elements.begin(); }
+    auto end() const { return elements.end(); }
+};
+
+} // unit_test
+
+template<>
+struct std::tuple_size<unit_test::TupleLikeRecord> : std::integral_constant<std::size_t, 2>
+{};
+
+template<std::size_t I>
+struct std::tuple_element<I, unit_test::TupleLikeRecord>
+{
+    using type = int;
+};
+
+template<>
+struct iris::container::is_unordered_container<unit_test::ListedUnorderedSet> : std::true_type
+{};
+
+namespace unit_test {
+
+TEST_CASE("hash tuple")
+{
+    CHECK(iris::hash_value(std::pair<int, int>{1, 2}) == iris::hash_all(1, 2));
+    CHECK(iris::hash_value(std::pair<int const, std::string>{1, "a"}) == iris::hash_all(1, std::string{"a"}));
+    CHECK(iris::hash_value(std::tuple<int>{1}) == iris::hash_all(1));
+    CHECK(iris::hash_value(std::tuple<int, std::string, int>{1, "a", 2}) == iris::hash_all(1, std::string{"a"}, 2));
+    CHECK(iris::hash_value(std::tuple<>{}) == 0uz);
+
+    int const referenced = 1;
+    CHECK(iris::hash_value(std::tuple<int const&, int>{referenced, 2}) == iris::hash_all(1, 2));
+
+    CHECK(iris::hash_value(std::tuple<std::pair<int, int>, int>{{1, 2}, 3}) == iris::hash_all(std::pair<int, int>{1, 2}, 3));
+    CHECK(iris::hash_value(std::pair<AdlHashed, int>{}) == iris::hash_all(AdlHashed{}, 0));
+
+    STATIC_CHECK(!std::invocable<decltype(iris::hash_value), std::pair<NotHashable, int> const&>);
+    STATIC_CHECK(!std::invocable<decltype(iris::hash_value), std::tuple<int, NotHashable> const&>);
+
+    auto const [id, value] = TupleLikeRecord{1, 2};
+    CHECK(id == 1);
+    CHECK(value == 2);
+    STATIC_CHECK(!std::invocable<decltype(iris::hash_value), TupleLikeRecord const&>);
+}
+
+TEST_CASE("hash unordered container")
+{
+    {
+        std::unordered_set<int> a{1, 2, 3};
+        std::unordered_set<int> b;
+        b.insert(3);
+        b.insert(1);
+        b.insert(2);
+        b.rehash(64);
+        REQUIRE(a == b);
+        CHECK(iris::hash_value(a) == iris::hash_value(b));
+    }
+    {
+        std::unordered_map<int, std::string> a{{1, "a"}, {2, "b"}, {3, "c"}};
+        std::unordered_map<int, std::string> b;
+        b.emplace(3, "c");
+        b.emplace(1, "a");
+        b.emplace(2, "b");
+        b.rehash(64);
+        REQUIRE(a == b);
+        CHECK(iris::hash_value(a) == iris::hash_value(b));
+    }
+    {
+        std::unordered_multiset<int> a{1, 1, 2};
+        std::unordered_multiset<int> b;
+        b.insert(2);
+        b.insert(1);
+        b.insert(1);
+        b.rehash(64);
+        REQUIRE(a == b);
+        CHECK(iris::hash_value(a) == iris::hash_value(b));
+    }
+    CHECK(iris::hash_value(ListedUnorderedSet{{1, 2, 3}}) == iris::hash_value(ListedUnorderedSet{{3, 1, 2}}));
+}
+
+TEST_CASE("hash ordered container")
+{
+    CHECK(iris::hash_value(std::map<int, int>{{1, 2}, {3, 4}}) == iris::hash_value(std::vector<std::pair<int, int>>{{1, 2}, {3, 4}}));
+    CHECK(iris::hash_value(std::set<int>{2, 1}) == iris::hash_value(std::vector<int>{1, 2}));
+    CHECK(iris::hash_value(std::array<int, 2>{1, 2}) == iris::hash_value(std::vector<int>{1, 2}));
 }
 
 } // unit_test

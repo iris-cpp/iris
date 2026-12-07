@@ -11,7 +11,9 @@
 
 #include <iris/default_init_allocator.hpp>
 #include <iris/ranges.hpp>
-#include <iris/container_traits.hpp>
+#include <iris/container/traits.hpp>
+#include <iris/container/ranges.hpp>
+#include <iris/container/access.hpp>
 #include <iris/requirements.hpp>
 #include <iris/type_traits.hpp>
 

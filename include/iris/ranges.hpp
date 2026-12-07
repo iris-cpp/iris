@@ -113,27 +113,4 @@ template<class V>
 inline constexpr bool std::ranges::enable_borrowed_range<iris::ranges::as_map_view<V>>
     = std::ranges::enable_borrowed_range<V>;
 
-
-namespace iris::ranges::dummy {
-
-template<class K, class V>
-struct key_value_range
-{
-    std::pair<K, V> const* begin() const;
-    std::pair<K, V> const* end() const;
-    ~key_value_range() = delete;
-};
-
-template<class K, class V>
-struct mapping_range
-{
-    using key_type = K;
-    using mapped_type = V;
-    std::pair<K, V> const* begin() const;
-    std::pair<K, V> const* end() const;
-    ~mapping_range() = delete;
-};
-
-} // iris::ranges::dummy
-
 #endif

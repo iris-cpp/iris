@@ -8,7 +8,7 @@
 #include <iris/ngram/id.hpp>
 
 #include <iris/interval.hpp>
-#include <iris/container_traits.hpp>
+#include <iris/container/access.hpp>
 
 #include <span>
 #include <iterator>

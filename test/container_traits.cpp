@@ -4,7 +4,9 @@
 
 #include <iris/iterator.hpp>
 #include <iris/ranges.hpp>
-#include <iris/container_traits.hpp>
+#include <iris/container/traits.hpp>
+#include <iris/container/ranges.hpp>
+#include <iris/container/access.hpp>
 
 #include <format>
 #include <string>
@@ -21,6 +23,7 @@
 #include <list>
 #include <memory>
 #include <memory_resource>
+#include <functional>
 #include <span>
 #include <iterator>
 #include <ranges>
@@ -126,27 +129,97 @@ TEST_CASE("container: member traits")
     STATIC_CHECK(!iris::container::growable_array<std::span<int>>);
 }
 
+namespace dummy {
+
+template<class K, class V>
+struct key_value_range
+{
+    std::pair<K, V> const* begin() const;
+    std::pair<K, V> const* end() const;
+    ~key_value_range() = delete;
+};
+
+template<class K, class V>
+struct mapping_range
+{
+    using key_type = K;
+    using mapped_type = V;
+    std::pair<K, V> const* begin() const;
+    std::pair<K, V> const* end() const;
+    ~mapping_range() = delete;
+};
+
+template<class K, class V>
+struct mapping_container
+{
+    using key_type = K;
+    using mapped_type = V;
+    std::pair<K, V> const* begin() const;
+    std::pair<K, V> const* end() const;
+
+    mapping_container() = default;
+    mapping_container(mapping_container const&) = delete;
+    mapping_container(mapping_container&&) = delete;
+    mapping_container& operator=(mapping_container const&) = delete;
+    mapping_container& operator=(mapping_container&&) = delete;
+
+    void emplace(K&&, V&&);
+};
+
+template<class K, class V>
+struct unique_mapping_container
+{
+    using key_type = K;
+    using mapped_type = V;
+    std::pair<K, V> const* begin() const;
+    std::pair<K, V> const* end() const;
+
+    unique_mapping_container() = default;
+    unique_mapping_container(unique_mapping_container const&) = delete;
+    unique_mapping_container(unique_mapping_container&&) = delete;
+    unique_mapping_container& operator=(unique_mapping_container const&) = delete;
+    unique_mapping_container& operator=(unique_mapping_container&&) = delete;
+
+    void emplace(K&&, V&&);
+    std::pair<std::pair<K, V> const*, bool> try_emplace(K&&, V&&);
+    std::pair<std::pair<K, V> const*, bool> insert_or_assign(K&&, V&&);
+};
+
+template<class T>
+struct growable_array
+{
+    T const* begin() const;
+    T const* end() const;
+    void emplace_back(T&&);
+    void emplace_back() requires std::default_initializable<T>;
+};
+
+template<class T>
+using fixed_array = T[1];
+
+} // dummy
+
 TEST_CASE("container: dummy types")
 {
-    STATIC_CHECK(iris::ranges::key_value_range<iris::ranges::dummy::key_value_range<int, int>>);
-    STATIC_CHECK(!iris::ranges::mapping_range<iris::ranges::dummy::key_value_range<int, int>>);
+    STATIC_CHECK(iris::ranges::key_value_range<dummy::key_value_range<int, int>>);
+    STATIC_CHECK(!iris::ranges::mapping_range<dummy::key_value_range<int, int>>);
 
-    STATIC_CHECK(iris::ranges::key_value_range<iris::ranges::dummy::mapping_range<int, int>>);
-    STATIC_CHECK(iris::ranges::mapping_range<iris::ranges::dummy::mapping_range<int, int>>);
-    STATIC_CHECK(!iris::container::mapping_container<iris::ranges::dummy::mapping_range<int, int>>);
+    STATIC_CHECK(iris::ranges::key_value_range<dummy::mapping_range<int, int>>);
+    STATIC_CHECK(iris::ranges::mapping_range<dummy::mapping_range<int, int>>);
+    STATIC_CHECK(!iris::container::mapping_container<dummy::mapping_range<int, int>>);
 
-    STATIC_CHECK(iris::ranges::key_value_range<iris::container::dummy::mapping_container<int, int>>);
-    STATIC_CHECK(iris::ranges::mapping_range<iris::container::dummy::mapping_container<int, int>>);
-    STATIC_CHECK(iris::container::mapping_container<iris::container::dummy::mapping_container<int, int>>);
-    STATIC_CHECK(!iris::container::unique_mapping_container<iris::container::dummy::mapping_container<int, int>>);
+    STATIC_CHECK(iris::ranges::key_value_range<dummy::mapping_container<int, int>>);
+    STATIC_CHECK(iris::ranges::mapping_range<dummy::mapping_container<int, int>>);
+    STATIC_CHECK(iris::container::mapping_container<dummy::mapping_container<int, int>>);
+    STATIC_CHECK(!iris::container::unique_mapping_container<dummy::mapping_container<int, int>>);
 
-    STATIC_CHECK(iris::ranges::key_value_range<iris::container::dummy::unique_mapping_container<int, int>>);
-    STATIC_CHECK(iris::ranges::mapping_range<iris::container::dummy::unique_mapping_container<int, int>>);
-    STATIC_CHECK(iris::container::mapping_container<iris::container::dummy::unique_mapping_container<int, int>>);
-    STATIC_CHECK(iris::container::unique_mapping_container<iris::container::dummy::unique_mapping_container<int, int>>);
+    STATIC_CHECK(iris::ranges::key_value_range<dummy::unique_mapping_container<int, int>>);
+    STATIC_CHECK(iris::ranges::mapping_range<dummy::unique_mapping_container<int, int>>);
+    STATIC_CHECK(iris::container::mapping_container<dummy::unique_mapping_container<int, int>>);
+    STATIC_CHECK(iris::container::unique_mapping_container<dummy::unique_mapping_container<int, int>>);
 
-    STATIC_CHECK(iris::container::growable_array<iris::container::dummy::growable_array<int>>);
-    STATIC_CHECK(iris::container::fixed_array<iris::container::dummy::fixed_array<int>>);
+    STATIC_CHECK(iris::container::growable_array<dummy::growable_array<int>>);
+    STATIC_CHECK(iris::container::fixed_array<dummy::fixed_array<int>>);
 }
 
 
@@ -1046,4 +1119,59 @@ TEST_CASE("container: element_t")
     STATIC_CHECK(std::same_as<iris::container::element_t<std::vector<int>>, int>);
     STATIC_CHECK(std::same_as<iris::container::element_t<std::map<int, std::string>>, std::pair<int, std::string>>);
     STATIC_CHECK(std::same_as<iris::container::element_t<std::set<int>>, int>);
+}
+
+namespace unit_test {
+
+struct SpecializedUnorderedContainer
+{
+    int const* begin() const;
+    int const* end() const;
+};
+
+struct SpecializedOrderedContainer
+{
+    using hasher = std::hash<int>;
+    using key_equal = std::equal_to<int>;
+    int const* begin() const;
+    int const* end() const;
+};
+
+struct HashPolicy
+{
+    using hasher = std::hash<int>;
+    using key_equal = std::equal_to<int>;
+};
+
+} // unit_test
+
+template<>
+struct iris::container::is_unordered_container<unit_test::SpecializedUnorderedContainer> : std::true_type
+{};
+
+template<>
+struct iris::container::is_unordered_container<unit_test::SpecializedOrderedContainer> : std::false_type
+{};
+
+TEST_CASE("container: unordered_container")
+{
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_set<int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_multiset<int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_map<int, int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_multimap<int, int>>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_map<int, int> const&>);
+    STATIC_CHECK(iris::container::unordered_container<std::unordered_map<int, int>&&>);
+
+    STATIC_CHECK(!iris::container::unordered_container<std::set<int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::map<int, int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::flat_map<int, int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::vector<int>>);
+    STATIC_CHECK(!iris::container::unordered_container<std::ranges::ref_view<std::unordered_map<int, int>>>);
+    STATIC_CHECK(!iris::container::unordered_container<unit_test::HashPolicy>);
+    STATIC_CHECK(!iris::container::unordered_container<int>);
+
+    STATIC_CHECK(iris::container::unordered_container<unit_test::SpecializedUnorderedContainer>);
+    STATIC_CHECK(iris::container::unordered_container<unit_test::SpecializedUnorderedContainer const&>);
+    STATIC_CHECK(!iris::container::unordered_container<unit_test::SpecializedOrderedContainer>);
+    STATIC_CHECK(!iris::container::unordered_container<unit_test::SpecializedOrderedContainer const&>);
 }
