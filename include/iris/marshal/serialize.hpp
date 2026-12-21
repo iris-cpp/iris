@@ -113,6 +113,13 @@ struct basic_save_fn
         wr.end_array();
     }
 
+    template<serializable_wrapper<format> WrapperT>
+    static constexpr void operator()(WriterT& wr, WrapperT const& wrapper)
+    {
+        using value_type = WrapperT::value_type;
+        basic_save_fn{}(wr, static_cast<value_type>(wrapper));
+    }
+
     template<serializable_class<format> ClassT>
     static constexpr void operator()(WriterT& wr, ClassT const& klass)
     {
@@ -316,6 +323,16 @@ struct basic_load_fn
         if (i != size) {
             throw load_error{"tuple: too few elements"};
         }
+    }
+
+    template<deserializable_wrapper<format> WrapperT>
+    static constexpr void operator()(ReaderT& rd, WrapperT& wrapper)
+    {
+        using value_type = WrapperT::value_type;
+
+        value_type tmp{};
+        basic_load_fn{}(rd, tmp);
+        wrapper = WrapperT(std::move(tmp));
     }
 
     template<deserializable_class<format> ClassT>

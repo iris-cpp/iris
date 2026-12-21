@@ -72,6 +72,7 @@ template<class T> concept serializable_scalar   = marshal::serializable_scalar<T
 template<class T> concept serializable_map      = marshal::serializable_map<T, format>;
 template<class T> concept serializable_array    = marshal::serializable_array<T, format>;
 template<class T> concept serializable_tuple    = marshal::serializable_tuple<T, format>;
+template<class T> concept serializable_wrapper  = marshal::serializable_wrapper<T, format>;
 template<class T> concept serializable          = marshal::serializable<T, format>;
 
 template<class T> concept deserializable_proxy    = marshal::deserializable_proxy<T, format>;
@@ -81,6 +82,7 @@ template<class T> concept deserializable_scalar   = marshal::deserializable_scal
 template<class T> concept deserializable_map      = marshal::deserializable_map<T, format>;
 template<class T> concept deserializable_array    = marshal::deserializable_array<T, format>;
 template<class T> concept deserializable_tuple    = marshal::deserializable_tuple<T, format>;
+template<class T> concept deserializable_wrapper  = marshal::deserializable_wrapper<T, format>;
 template<class T> concept deserializable          = marshal::deserializable<T, format>;
 
 class dom_writer

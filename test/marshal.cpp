@@ -8,6 +8,7 @@
 #include <iris/marshal/serialize_json.hpp>
 
 #include <iris/format.hpp>
+#include <iris/strong_index.hpp>
 
 #include <concepts>
 #include <string>
@@ -16,6 +17,10 @@
 #include <map>
 #include <unordered_map>
 #include <flat_map>
+#include <optional>
+#include <type_traits>
+
+#include <cstdint>
 
 using namespace std::string_view_literals;
 
@@ -426,6 +431,66 @@ TEST_CASE("marshal: serialize (class type with 64 fields)")
     CHECK(j.at("m63").get<int>() == 4);
 
     CHECK(json::load<ManyFieldsData>(j) == data);
+}
+
+struct WrapperTestIndex : iris::strong_index<WrapperTestIndex, std::uint32_t>
+{
+    using strong_index::strong_index;
+};
+
+struct NonSerializableWrapper
+{
+    using value_type = NonSerializable;
+
+    explicit NonSerializableWrapper(NonSerializable) {}
+    explicit operator NonSerializable() const { return {}; }
+};
+
+struct DataWithIndex
+{
+    IRIS_MARSHAL_CLASS(DataWithIndex)
+
+    IRIS_MARSHAL_FIELD(WrapperTestIndex, index)
+};
+
+IRIS_MARSHAL_ADAPT(DataWithIndex, index);
+
+TEST_CASE("marshal: serialize (value wrapper)")
+{
+    STATIC_CHECK(json::serializable_wrapper<WrapperTestIndex>);
+    STATIC_CHECK(json::deserializable_wrapper<WrapperTestIndex>);
+    STATIC_CHECK(json::serializable_array<std::vector<WrapperTestIndex>>);
+    STATIC_CHECK(json::deserializable_array<std::vector<WrapperTestIndex>>);
+    STATIC_CHECK(json::serializable_optional<std::optional<WrapperTestIndex>>);
+    STATIC_CHECK(json::deserializable_optional<std::optional<WrapperTestIndex>>);
+
+    STATIC_CHECK(!json::serializable<NonSerializableWrapper>);
+    STATIC_CHECK(!json::serializable<std::integral_constant<int, 3>>);
+
+    {
+        nlohmann::json j;
+        WrapperTestIndex const idx{std::uint32_t{42}};
+        json::save(j, idx);
+        CHECK(j.get<std::uint32_t>() == 42);
+        CHECK(json::load<WrapperTestIndex>(j) == idx);
+    }
+
+    {
+        nlohmann::json j;
+        std::vector<WrapperTestIndex> const indices{WrapperTestIndex{std::uint32_t{1}}, WrapperTestIndex{std::uint32_t{2}}};
+        json::save(j, indices);
+        CHECK(j.get<std::vector<std::uint32_t>>() == std::vector<std::uint32_t>{1, 2});
+        CHECK(json::load<std::vector<WrapperTestIndex>>(j) == indices);
+    }
+
+    {
+        nlohmann::json j;
+        DataWithIndex data;
+        data.set_index(WrapperTestIndex{std::uint32_t{7}});
+        json::save(j, data);
+        CHECK(j.at("index").get<std::uint32_t>() == 7);
+        CHECK(json::load<DataWithIndex>(j).get_index() == data.get_index());
+    }
 }
 
 // ----------------------------------------------------

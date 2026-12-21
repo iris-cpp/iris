@@ -140,6 +140,14 @@ template<class T>
 struct is_serializable_scalar<T> : std::true_type
 {};
 
+template<class T>
+concept value_wrapper =
+    requires(T const& wrapper) {
+        typename T::value_type;
+        static_cast<typename T::value_type>(wrapper);
+    } &&
+    std::constructible_from<T, typename T::value_type>;
+
 // ---------------------------------------------------
 
 template<class Tup, detail::marshal_format Format, std::size_t I = 0>
@@ -178,6 +186,9 @@ consteval bool is_serializable_impl()
 
     } else if constexpr (alloy::TupleLike<V>) {
         return is_tuple_elements_serializable_impl<V, Format>();
+
+    } else if constexpr (value_wrapper<V>) {
+        return is_serializable_impl<typename V::value_type, Format>();
 
     } else {
         return false;
@@ -264,6 +275,19 @@ concept serializable_tuple =
     detail::is_tuple_elements_serializable_impl<std::remove_cvref_t<T>, Format>();
 
 template<class T, class Format = generic_format>
+concept serializable_wrapper =
+    detail::marshal_format<Format> &&
+    !adapted_proxy<T, Format> &&
+    !adapted_class<T> &&
+    !adapted_optional<T> &&
+    !detail::is_serializable_scalar<std::remove_cvref_t<T>>::value &&
+    !ranges::mapping_range<T> &&
+    !std::ranges::input_range<T> &&
+    !alloy::TupleLike<T> &&
+    detail::value_wrapper<std::remove_cvref_t<T>> &&
+    detail::is_serializable_impl<typename std::remove_cvref_t<T>::value_type, Format>();
+
+template<class T, class Format = generic_format>
 concept serializable =
     detail::marshal_format<Format> &&
     (
@@ -273,7 +297,8 @@ concept serializable =
         serializable_scalar<T, Format> ||
         serializable_map<T, Format> ||
         serializable_array<T, Format> ||
-        serializable_tuple<T, Format>
+        serializable_tuple<T, Format> ||
+        serializable_wrapper<T, Format>
     );
 
 // ---------------------------------------------------
@@ -334,6 +359,9 @@ consteval bool is_deserializable_impl()
     } else if constexpr (alloy::TupleLike<V>) {
         return is_tuple_elements_serializable_impl<V, Format>();   // non-const get<I> + recurse
 
+    } else if constexpr (value_wrapper<V>) {
+        return loadable<typename V::value_type, Format> && std::is_assignable_v<V&, V>;
+
     } else {
         return false;
     }
@@ -377,6 +405,11 @@ concept deserializable_tuple =
     detail::loadable<T, Format>;
 
 template<class T, class Format = generic_format>
+concept deserializable_wrapper =
+    serializable_wrapper<T, Format> &&
+    detail::loadable<T, Format>;
+
+template<class T, class Format = generic_format>
 concept deserializable =
     detail::marshal_format<Format> &&
     (
@@ -386,7 +419,8 @@ concept deserializable =
         deserializable_scalar<T, Format> ||
         deserializable_map<T, Format> ||
         deserializable_array<T, Format> ||
-        deserializable_tuple<T, Format>
+        deserializable_tuple<T, Format> ||
+        deserializable_wrapper<T, Format>
     );
 
 } // iris::marshal
