@@ -1190,7 +1190,7 @@ I/O components are _not_ included by the global convenience header (`<iris/rvari
 
 [,cpp,subs="+macros,+attributes"]
 ----
-// <iris/rvariant/rvariant_io.hpp>
+// <iris/rvariant/ostream.hpp>
 
 namespace iris {
 
@@ -1283,7 +1283,7 @@ using pass:quotes[_select-char-t_] = {see-below}; // {exposition-only}
 
 [,cpp,subs="+macros,+attributes"]
 ----
-// <iris/rvariant/rvariant_io.hpp>
+// <iris/rvariant/format.hpp>
 
 template<class charT, class... Ts>
 struct {variant-format-string} // {exposition-only}
@@ -1319,7 +1319,7 @@ Let `charT` denote `_select-char-t_<Fmts\...>`.
 
 [,cpp,subs="+macros,+attributes"]
 ----
-// <iris/rvariant/rvariant_io.hpp>
+// <iris/rvariant/format.hpp>
 
 template<class VFormat, class Variant>
 struct {variant-format-proxy} // {exposition-only}

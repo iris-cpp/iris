@@ -42,7 +42,8 @@ struct NonStreamable {};
 #include <iris/io_fwd.hpp> // this finds `operator<<` in the global ns
 
 #include <iris/rvariant/rvariant.hpp>
-#include <iris/rvariant/rvariant_io.hpp>
+#include <iris/rvariant/format.hpp>
+#include <iris/rvariant/ostream.hpp>
 #include <iris/rvariant/recursive_wrapper.hpp>
 
 #include <string>

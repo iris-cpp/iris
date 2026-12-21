@@ -43,9 +43,10 @@
 #include <iris/rvariant/recursive_wrapper.hpp>
 #include <iris/rvariant/recursive_wrapper_pmr.hpp>
 #include <iris/rvariant/rvariant.hpp>
-#include <iris/rvariant/rvariant_io.hpp>
 #include <iris/rvariant/subset.hpp>
 #include <iris/rvariant/variant_helper.hpp>
+#include <iris/rvariant/format.hpp>
+#include <iris/rvariant/ostream.hpp>
 
 #include <iris/unicode/string.hpp>
 
