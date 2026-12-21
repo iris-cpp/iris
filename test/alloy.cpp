@@ -524,11 +524,11 @@ TEST_CASE("utility")
 TEST_CASE("io")
 {
     {
-        STATIC_CHECK(iris::req::ADL_ostreamable_v<alloy::tuple<int>>);
+        STATIC_CHECK(iris::req::ADL_ostreamable<alloy::tuple<int>>);
 
         struct NotStreamable {};
-        STATIC_CHECK(!iris::req::ADL_ostreamable_v<NotStreamable>);
-        STATIC_CHECK(!iris::req::ADL_ostreamable_v<alloy::tuple<NotStreamable>>);
+        STATIC_CHECK(!iris::req::ADL_ostreamable<NotStreamable>);
+        STATIC_CHECK(!iris::req::ADL_ostreamable<alloy::tuple<NotStreamable>>);
     }
     {
         {

@@ -38,7 +38,7 @@ struct tuple_ostream_impl<std::index_sequence<Is...>>
 } // detail
 
 template<class... Ts>
-    requires std::conjunction_v<req::ADL_ostreamable<Ts>...>
+    requires std::conjunction_v<req::is_ADL_ostreamable<Ts>...>
 std::ostream& operator<<(std::ostream& os, tuple<Ts...> const& t)
 {
     return detail::tuple_ostream_impl<std::make_index_sequence<sizeof...(Ts)>>::apply(os, t);
