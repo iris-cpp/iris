@@ -196,7 +196,7 @@ public:
     }
 
     [[nodiscard]] constexpr auto get_allocator() const noexcept
-        requires requires(base_type const& base) { base.get_allocator(); }
+        requires iris::container::allocator_aware<ContainerT>
     {
         return base_.get_allocator();
     }
@@ -310,7 +310,7 @@ public:
     }
 
     template<class... Args>
-        requires requires(base_type& base, Args&&... args) { base.try_emplace_back(std::forward<Args>(args)...); }
+        requires iris::container::has_try_emplace_back<ContainerT, Args...>
     [[nodiscard]] constexpr pointer try_emplace_back(Args&&... args)
     {
         check_invariants();
@@ -318,21 +318,21 @@ public:
     }
 
     [[nodiscard]] constexpr pointer try_push_back(T const& value)
-        requires requires(base_type& base) { base.try_push_back(value); }
+        requires iris::container::has_try_push_back<ContainerT, T const&>
     {
         check_invariants();
         return base_.try_push_back(value);
     }
 
     [[nodiscard]] constexpr pointer try_push_back(T&& value)
-        requires requires(base_type& base) { base.try_push_back(std::move(value)); }
+        requires iris::container::has_try_push_back<ContainerT, T>
     {
         check_invariants();
         return base_.try_push_back(std::move(value));
     }
 
     template<container::compatible_range<T> R>
-        requires requires(base_type& base, R&& r) { base.try_append_range(std::forward<R>(r)); }
+        requires iris::container::has_try_append_range<ContainerT, R>
     [[nodiscard]] constexpr std::ranges::borrowed_iterator_t<R> try_append_range(R&& r)
     {
         check_invariants();
@@ -340,7 +340,7 @@ public:
     }
 
     template<class... Args>
-        requires requires(base_type& base, Args&&... args) { base.unchecked_emplace_back(std::forward<Args>(args)...); }
+        requires iris::container::has_unchecked_emplace_back<ContainerT, Args...>
     constexpr reference unchecked_emplace_back(Args&&... args)
     {
         check_invariants();
@@ -348,14 +348,14 @@ public:
     }
 
     constexpr reference unchecked_push_back(T const& value)
-        requires requires(base_type& base) { base.unchecked_push_back(value); }
+        requires iris::container::has_unchecked_push_back<ContainerT, T const&>
     {
         check_invariants();
         return base_.unchecked_push_back(value);
     }
 
     constexpr reference unchecked_push_back(T&& value)
-        requires requires(base_type& base) { base.unchecked_push_back(std::move(value)); }
+        requires iris::container::has_unchecked_push_back<ContainerT, T>
     {
         check_invariants();
         return base_.unchecked_push_back(std::move(value));
@@ -430,6 +430,13 @@ public:
     constexpr void clear() noexcept
     {
         base_.clear();
+    }
+
+    constexpr void flip()
+        noexcept(noexcept(base_.flip()))
+        requires iris::container::has_flip<ContainerT>
+    {
+        base_.flip();
     }
 
 private:

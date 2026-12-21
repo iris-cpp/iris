@@ -197,6 +197,22 @@ struct growable_array
 template<class T>
 using fixed_array = T[1];
 
+template<class T>
+struct fixed_capacity_vector
+{
+    template<class... Args>
+    T* try_emplace_back(Args&&...);
+    T* try_push_back(T const&);
+    T* try_push_back(T&&);
+    template<std::ranges::input_range R>
+    std::ranges::borrowed_iterator_t<R> try_append_range(R&&);
+
+    template<class... Args>
+    T& unchecked_emplace_back(Args&&...);
+    T& unchecked_push_back(T const&);
+    T& unchecked_push_back(T&&);
+};
+
 } // dummy
 
 TEST_CASE("container: dummy types")
@@ -220,6 +236,32 @@ TEST_CASE("container: dummy types")
 
     STATIC_CHECK(iris::container::growable_array<dummy::growable_array<int>>);
     STATIC_CHECK(iris::container::fixed_array<dummy::fixed_array<int>>);
+}
+
+TEST_CASE("container: member functions")
+{
+    STATIC_CHECK(iris::container::has_clear<std::vector<int>>);
+    STATIC_CHECK(!iris::container::has_clear<std::array<int, 1>>);
+
+    STATIC_CHECK(iris::container::has_flip<std::vector<bool>>);
+    STATIC_CHECK(!iris::container::has_flip<std::vector<int>>);
+
+    using FixedCapacity = dummy::fixed_capacity_vector<int>;
+    STATIC_CHECK(iris::container::has_try_emplace_back<FixedCapacity, int>);
+    STATIC_CHECK(iris::container::has_try_push_back<FixedCapacity, int const&>);
+    STATIC_CHECK(iris::container::has_try_push_back<FixedCapacity, int>);
+    STATIC_CHECK(iris::container::has_try_append_range<FixedCapacity, std::vector<int>>);
+    STATIC_CHECK(iris::container::has_unchecked_emplace_back<FixedCapacity, int>);
+    STATIC_CHECK(iris::container::has_unchecked_push_back<FixedCapacity, int const&>);
+    STATIC_CHECK(iris::container::has_unchecked_push_back<FixedCapacity, int>);
+
+    STATIC_CHECK(!iris::container::has_try_emplace_back<std::vector<int>, int>);
+    STATIC_CHECK(!iris::container::has_try_push_back<std::vector<int>, int const&>);
+    STATIC_CHECK(!iris::container::has_try_push_back<std::vector<int>, int>);
+    STATIC_CHECK(!iris::container::has_try_append_range<std::vector<int>, std::vector<int>>);
+    STATIC_CHECK(!iris::container::has_unchecked_emplace_back<std::vector<int>, int>);
+    STATIC_CHECK(!iris::container::has_unchecked_push_back<std::vector<int>, int const&>);
+    STATIC_CHECK(!iris::container::has_unchecked_push_back<std::vector<int>, int>);
 }
 
 

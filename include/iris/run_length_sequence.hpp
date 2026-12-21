@@ -309,7 +309,7 @@ public:
     }
 
     constexpr void clear() noexcept
-        requires requires(RunContainerT& runs) { runs.clear(); }
+        requires container::has_clear<RunContainerT>
     {
         static_assert(req::Cpp17Destructible<T>);
         IRIS_ZZ_RUN_LENGTH_SEQUENCE_INVARIANT_GUARD
@@ -376,7 +376,7 @@ public:
         if (offsets_.back() == max_size()) {
             throwf<std::length_error>("run_length_sequence capacity exceeded");
         }
-        if constexpr (requires { container::erase_back(runs_); }) {
+        if constexpr (container::back_erasable<RunContainerT>) {
             auto& elem = container::append_return(runs_, std::forward<Args>(args)...);
             [[maybe_unused]] elem_insertion_guard elem_insertion_guard{this};
 
@@ -482,7 +482,7 @@ public:
 
     constexpr void pop_back()
         noexcept(noexcept(container::erase_back(runs_)))
-        requires requires(RunContainerT& runs) { container::erase_back(runs); }
+        requires container::back_erasable<RunContainerT>
     {
         static_assert(req::Cpp17Destructible<T>);
         IRIS_ZZ_RUN_LENGTH_SEQUENCE_INVARIANT_GUARD

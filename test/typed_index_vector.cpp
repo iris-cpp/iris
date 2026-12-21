@@ -189,6 +189,18 @@ TEST_CASE("emplace_back_indexed", "[typed_index_vector]")
     }
 }
 
+TEST_CASE("vector<bool> operations", "[typed_index_vector]")
+{
+    STATIC_CHECK(iris::container::has_flip<BoolVector>);
+    STATIC_CHECK(!iris::container::has_flip<IntVector>);
+
+    STATIC_CHECK([] constexpr {
+        BoolVector bits{true, false, false};
+        bits.flip();
+        return bits == BoolVector{false, true, true};
+    }());
+}
+
 template<class T>
 concept has_get_allocator = requires(T const& container) { container.get_allocator(); };
 
