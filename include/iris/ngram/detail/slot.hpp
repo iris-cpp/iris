@@ -5,24 +5,28 @@
 
 #include <iris/config.hpp> // IWYU pragma: keep
 
+#include <iris/strong_index.hpp>
+#include <iris/typed_index_vector.hpp>
+
 #include <cstdint>
-#include <cstddef> // IWYU pragma: keep
 
 namespace iris::ngram::detail {
 
 // A monotonically increasing internal index used for bookkeeping.
 // Obsolete documents and their posting data may still refer to this index (harmlessly)
 // until the database compacts itself, which renumbers the slots.
-enum struct document_slot : std::uint32_t
+struct document_slot : strong_index<document_slot, std::uint32_t>
 {
-    sentinel = static_cast<std::uint32_t>(-1),
-    tombstone = static_cast<std::uint32_t>(-2),
+    using strong_index::strong_index;
+
+    static document_slot const sentinel;
+    static document_slot const tombstone;
 };
 
-[[nodiscard]] constexpr std::size_t to_index(document_slot doc_slot) noexcept
-{
-    return static_cast<std::size_t>(doc_slot);
-}
+inline constexpr document_slot document_slot::sentinel{static_cast<std::uint32_t>(-1)};
+inline constexpr document_slot document_slot::tombstone{static_cast<std::uint32_t>(-2)};
+
+using slot_renumbering_map =typed_index_vector<document_slot, document_slot>;
 
 } // iris::ngram::detail
 

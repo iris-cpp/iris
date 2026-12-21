@@ -130,7 +130,7 @@ struct strong_index
         return static_cast<difference_type>(wide_unsigned{0} - distance);
     }
 
-    T value{};
+    T value;
 
 private:
     using wide_unsigned = std::make_unsigned_t<std::common_type_t<T, difference_type>>;

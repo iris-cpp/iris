@@ -9,8 +9,10 @@
 #include <iris/ngram/detail/slot.hpp>
 #include <iris/ngram/gram.hpp>
 
-#include <iris/default_init_allocator.hpp>
 #include <iris/container/access.hpp>
+#include <iris/strong_index.hpp>
+#include <iris/typed_index_vector.hpp>
+#include <iris/default_init_allocator.hpp>
 
 #include <string_view>
 #include <vector>
@@ -47,6 +49,11 @@ struct posting_list
         if (p.pos_count == 1) return {&p.pos_or_offset, 1};
         return pool.subspan(static_cast<std::size_t>(p.pos_or_offset), p.pos_count);
     }
+};
+
+struct run_id : strong_index<run_id, std::uint32_t>
+{
+    using strong_index::strong_index;
 };
 
 // Each n-gram owns a slot-sorted segment of a shared pool with `bit_ceil(size)` capacity.
@@ -95,9 +102,9 @@ class gram_index
         int shift = 0;
         std::uint32_t serial_base = 0;
 
-        std::vector<std::uint32_t, default_init_allocator<std::uint32_t>> run_of; // of each occurrence
-        std::vector<key_type> keys;
-        std::vector<std::uint32_t> begins; // into `positions`, with the end of the last run
+        std::vector<run_id, default_init_allocator<run_id>> run_of; // of each occurrence
+        typed_index_vector<run_id, key_type> keys;
+        typed_index_vector<run_id, std::uint32_t> begins; // into `positions`, with the end of the last run
         std::vector<int, default_init_allocator<int>> positions;
     };
 
@@ -136,17 +143,16 @@ public:
         for (std::size_t i = 0; i < gram_count; ++i) {
             key_type const key = key_of(gram<N, CharT>::from_copy_n(input.begin() + i));
             auto* slot = &this->run_slot_of(key);
-            std::uint32_t run = slot->serial - runs.serial_base;
+            run_id run{slot->serial - runs.serial_base};
 
-            if (run >= runs.keys.size()) {
+            if (run >= runs.keys.next_index()) {
                 if ((runs.keys.size() + 1) * 2 > runs.slots.size()) {
                     this->grow_run_slots();
                     slot = &this->run_slot_of(key);
                 }
-                run = static_cast<std::uint32_t>(runs.keys.size());
-                runs.keys.emplace_back(key);
+                run = runs.keys.emplace_back_indexed(key).index;
                 runs.begins.emplace_back(0);
-                *slot = {key, runs.serial_base + run};
+                *slot = {key, runs.serial_base + static_cast<std::uint32_t>(run)};
             }
             runs.run_of[i] = run;
             ++runs.begins[run];
@@ -163,7 +169,7 @@ public:
         }
 
         std::size_t position_growth = 0;
-        for (std::size_t run = 0; run < runs.keys.size(); ++run) {
+        for (run_id run{}; run < runs.keys.next_index(); ++run) {
             if (std::uint32_t const pos_count = runs.begins[run + 1] - runs.begins[run]; pos_count > 1) {
                 position_growth += pos_count;
             }
@@ -197,7 +203,7 @@ public:
     void append(document_slot const doc_slot)
     {
         auto const& runs = runs_;
-        for (std::size_t run = 0; run < runs.keys.size(); ++run) {
+        for (run_id run{}; run < runs.keys.next_index(); ++run) {
             auto& chain = this->insert_chain(runs.keys[run]);
             if (chain.is_full()) {
                 this->grow_segment(chain);
@@ -218,9 +224,9 @@ public:
     }
 
     // Drops the postings of the slots mapped to tombstone and renumbers the others by `slot_map`
-    void compact(std::span<document_slot const> const slot_map)
+    void compact(slot_renumbering_map const& slot_map)
     {
-        auto const is_live = [&](posting const& p) { return slot_map[to_index(p.doc_slot)] != document_slot::tombstone; };
+        auto const is_live = [&](posting const& p) { return slot_map[p.doc_slot] != document_slot::tombstone; };
 
         std::size_t chain_count = 0;
         std::size_t posting_count = 0;
@@ -264,7 +270,7 @@ public:
                     auto const positions = std::span{positions_}.subspan(static_cast<std::size_t>(p.pos_or_offset), p.pos_count);
                     result.positions_.insert(result.positions_.end(), positions.begin(), positions.end());
                 }
-                result.postings_.emplace_back(slot_map[to_index(p.doc_slot)], p.pos_count, pos_or_offset);
+                result.postings_.emplace_back(slot_map[p.doc_slot], p.pos_count, pos_or_offset);
                 ++new_chain->size;
             }
             if (new_chain) {
@@ -392,7 +398,7 @@ private:
         runs.slots.swap(new_slots);
         runs.shift = 64 - std::countr_zero(new_size);
 
-        for (std::size_t run = 0; run < runs.keys.size(); ++run) {
+        for (run_id run{}; run < runs.keys.next_index(); ++run) {
             this->run_slot_of(runs.keys[run]) = {runs.keys[run], runs.serial_base + static_cast<std::uint32_t>(run)};
         }
     }
@@ -447,7 +453,7 @@ struct index_storage
         bi_index_.append(doc_slot);
     }
 
-    void compact(std::span<document_slot const> const slot_map)
+    void compact(slot_renumbering_map const& slot_map)
     {
         uni_index_.compact(slot_map);
         bi_index_.compact(slot_map);

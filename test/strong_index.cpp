@@ -70,14 +70,12 @@ concept brace_constructible_from_minus_one = requires { IndexT{-1}; };
 
 TEST_CASE("construction", "[strong_index]")
 {
+    STATIC_CHECK(std::is_trivially_default_constructible_v<U32Index>);
     STATIC_CHECK([] constexpr {
         U32Index idx{};
         return idx == U32Index{0};
     }());
-    STATIC_CHECK([] constexpr {
-        U32Index idx;
-        return idx == U32Index{0};
-    }());
+    STATIC_CHECK(U32Index{} == U32Index{0});
 
     STATIC_CHECK(U32Index{5}.value == 5);
     STATIC_CHECK(U32Index{std::size_t{5}}.value == 5);

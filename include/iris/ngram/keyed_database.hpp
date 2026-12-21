@@ -8,6 +8,8 @@
 #include <iris/ngram/database.hpp>
 #include <iris/ngram/id.hpp>
 
+#include <iris/typed_index_vector.hpp>
+
 #include <functional>
 #include <format>
 #include <unordered_map>
@@ -35,7 +37,7 @@ public:
         , doc_id_to_key_(other.doc_id_to_key_.size(), nullptr)
     {
         for (auto const& [key, doc_id] : key_to_doc_id_) {
-            doc_id_to_key_[detail::to_index(doc_id)] = std::addressof(key);
+            doc_id_to_key_[doc_id] = std::addressof(key);
         }
     }
 
@@ -69,7 +71,7 @@ public:
         key_to_doc_id_addition_guard addition_guard{key_to_doc_id_, it};
         auto const doc_id = base_type::add_document(doc_text);
 
-        assert(doc_id_to_key_.size() == detail::to_index(doc_id));
+        assert(doc_id_to_key_.next_index() == doc_id);
         doc_id_to_key_.emplace_back(std::addressof(it->first));
 
         addition_guard.commit(doc_id);
@@ -102,9 +104,8 @@ public:
         if (it == key_to_doc_id_.end()) return;
 
         auto const doc_id = it->second;
-        auto const doc_id_index = detail::to_index(doc_id);
-        assert(doc_id_index < doc_id_to_key_.size());
-        doc_id_to_key_[doc_id_index] = nullptr;
+        assert(doc_id < doc_id_to_key_.next_index());
+        doc_id_to_key_[doc_id] = nullptr;
         key_to_doc_id_.erase(it);
 
         base_type::remove_document(doc_id);
@@ -148,8 +149,8 @@ public:
 private:
     [[nodiscard]] KeyT const& make_document_id(document_id doc_id) const noexcept
     {
-        assert(detail::to_index(doc_id) < doc_id_to_key_.size());
-        return *doc_id_to_key_[detail::to_index(doc_id)];
+        assert(doc_id < doc_id_to_key_.next_index());
+        return *doc_id_to_key_[doc_id];
     }
 
     template<class KeyLikeT>
@@ -188,7 +189,7 @@ private:
         key_to_doc_id_type::iterator it_;
     };
 
-    std::vector<KeyT const*> doc_id_to_key_;
+    typed_index_vector<document_id, KeyT const*> doc_id_to_key_;
 };
 
 template<class KeyT, class HashT, class EqualT, class CharT>

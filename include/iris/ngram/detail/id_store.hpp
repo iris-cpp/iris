@@ -9,9 +9,8 @@
 #include <iris/ngram/id.hpp>
 
 #include <iris/exception.hpp>
+#include <iris/typed_index_vector.hpp>
 
-#include <vector>
-#include <span>
 #include <limits>
 #include <stdexcept>
 
@@ -35,7 +34,7 @@ public:
 
     [[nodiscard]] document_slot slot_for_new_document() const
     {
-        if (id_to_slot_.size() >= to_index(document_id::tombstone)) {
+        if (id_to_slot_.next_index() >= document_id::tombstone) {
             throw std::length_error{"no more document id can be issued"};
         }
         return this->next_slot();
@@ -43,10 +42,10 @@ public:
 
     [[nodiscard]] document_slot slot_for_update(document_id const doc_id) const
     {
-        if (to_index(doc_id) >= id_to_slot_.size()) {
+        if (doc_id >= id_to_slot_.next_index()) {
             throwf<std::invalid_argument>("document id #{} is beyond the range of ids issued by this database", doc_id);
         }
-        if (id_to_slot_[to_index(doc_id)] == document_slot::tombstone) {
+        if (id_to_slot_[doc_id] == document_slot::tombstone) {
             throwf<std::invalid_argument>("cannot update a removed document #{}", doc_id);
         }
         return this->next_slot();
@@ -55,9 +54,7 @@ public:
     // Requires the slot to be checked by `slot_for_new_document()`; `weight` is the length plus one
     document_id add_document(std::size_t const weight)
     {
-        auto const doc_id = static_cast<document_id>(id_to_slot_.size());
-        auto const doc_slot = static_cast<document_slot>(slot_infos_.size());
-        id_to_slot_.emplace_back(doc_slot);
+        document_id const doc_id = id_to_slot_.emplace_back_indexed(slot_infos_.next_index()).index;
         slot_infos_.emplace_back(doc_id);
         this->add_slot_weight(weight);
         return doc_id;
@@ -65,31 +62,30 @@ public:
 
     void update_document(document_id const doc_id, std::size_t const weight)
     {
-        document_slot& doc_slot = id_to_slot_[to_index(doc_id)];
+        document_slot& doc_slot = id_to_slot_[doc_id];
         document_slot const old_slot = doc_slot;
         slot_info_t const info = this->get_info(old_slot);
-        slot_infos_.emplace_back(info);
+        document_slot const new_slot = slot_infos_.emplace_back_indexed(info).index;
         this->add_slot_weight(weight);
 
         this->get_info(old_slot).doc_id = document_id::tombstone;
         this->kill_slot_weight(old_slot);
-        doc_slot = static_cast<document_slot>(slot_infos_.size() - 1);
+        doc_slot = new_slot;
     }
 
     void remove_document(document_id const doc_id) noexcept
     {
-        assert(to_index(doc_id) < id_to_slot_.size() && "document id is beyond the range of ids issued by this database");
-        if (to_index(doc_id) >= id_to_slot_.size()) {
+        assert(doc_id < id_to_slot_.next_index() && "document id is beyond the range of ids issued by this database");
+        if (doc_id >= id_to_slot_.next_index()) {
             return; // safely noop on Release build
         }
 
-        document_slot& doc_slot = id_to_slot_[to_index(doc_id)];
+        document_slot& doc_slot = id_to_slot_[doc_id];
         if (doc_slot == document_slot::tombstone) {
             return;
         }
 
-        assert(to_index(doc_slot) < slot_infos_.size());
-        auto& slot_info = slot_infos_[to_index(doc_slot)];
+        auto& slot_info = this->get_info(doc_slot);
 
         assert(!slot_info.is_stale());
         slot_info.doc_id = document_id::tombstone;
@@ -100,32 +96,32 @@ public:
 
     [[nodiscard]] bool has_document(document_id const doc_id) const noexcept
     {
-        if (to_index(doc_id) >= id_to_slot_.size()) [[unlikely]] {
+        if (doc_id >= id_to_slot_.next_index()) [[unlikely]] {
             return false;
         }
-        document_slot const doc_slot = id_to_slot_[to_index(doc_id)];
+        document_slot const doc_slot = id_to_slot_[doc_id];
         assert(doc_slot != document_slot::sentinel);
         return doc_slot != document_slot::tombstone;
     }
 
     [[nodiscard]] slot_info_t const& get_info(document_slot const doc_slot) const noexcept
     {
-        assert(to_index(doc_slot) < slot_infos_.size());
-        return slot_infos_[to_index(doc_slot)];
+        assert(doc_slot < slot_infos_.next_index());
+        return slot_infos_[doc_slot];
     }
     [[nodiscard]] slot_info_t& get_info(document_slot const doc_slot) noexcept
     {
-        assert(to_index(doc_slot) < slot_infos_.size());
-        return slot_infos_[to_index(doc_slot)];
+        assert(doc_slot < slot_infos_.next_index());
+        return slot_infos_[doc_slot];
     }
 
     [[nodiscard]] bool is_visible(document_id const doc_id) const
     {
-        if (to_index(doc_id) >= id_to_slot_.size()) {
+        if (doc_id >= id_to_slot_.next_index()) {
             throwf<std::invalid_argument>("document id #{} is beyond the namespace acquired by the database", doc_id);
         }
 
-        document_slot const doc_slot = id_to_slot_[to_index(doc_id)];
+        document_slot const doc_slot = id_to_slot_[doc_id];
         if (doc_slot == document_slot::tombstone) {
             throwf<std::invalid_argument>("cannot fetch the visibility of already-removed document");
         }
@@ -134,11 +130,11 @@ public:
 
     void set_visible(document_id const doc_id, bool const flag)
     {
-        if (to_index(doc_id) >= id_to_slot_.size()) {
+        if (doc_id >= id_to_slot_.next_index()) {
             throwf<std::invalid_argument>("document id #{} is beyond the namespace acquired by the database", doc_id);
         }
 
-        document_slot const doc_slot = id_to_slot_[to_index(doc_id)];
+        document_slot const doc_slot = id_to_slot_[doc_id];
         if (doc_slot == document_slot::tombstone) {
             throwf<std::invalid_argument>("cannot change the visibility of already-removed document");
         }
@@ -153,32 +149,32 @@ public:
     }
 
     // The new slot of each slot in the same order, or `document_slot::tombstone` for a stale one
-    [[nodiscard]] std::vector<document_slot> compaction_map() const
+    [[nodiscard]] slot_renumbering_map compaction_map() const
     {
-        std::vector<document_slot> slot_map;
+        slot_renumbering_map slot_map;
         slot_map.reserve(slot_infos_.size());
-        std::uint32_t new_slot = 0;
+        document_slot new_slot{};
         for (auto const& info : slot_infos_) {
-            slot_map.emplace_back(info.is_stale() ? document_slot::tombstone : static_cast<document_slot>(new_slot++));
+            slot_map.emplace_back(info.is_stale() ? document_slot::tombstone : new_slot++);
         }
         return slot_map;
     }
 
-    void compact(std::span<document_slot const> const slot_map) noexcept
+    void compact(slot_renumbering_map const& slot_map) noexcept
     {
         assert(slot_map.size() == slot_infos_.size());
 
-        std::size_t out = 0;
-        for (std::size_t in = 0; in < slot_infos_.size(); ++in) {
+        document_slot out{};
+        for (document_slot in{}; in < slot_infos_.next_index(); ++in) {
             if (slot_map[in] == document_slot::tombstone) continue;
-            assert(to_index(slot_map[in]) == out);
+            assert(slot_map[in] == out);
             slot_infos_[out] = slot_infos_[in];
             slot_weights_[out] = slot_weights_[in];
-            id_to_slot_[to_index(slot_infos_[out].doc_id)] = slot_map[in];
+            id_to_slot_[slot_infos_[out].doc_id] = slot_map[in];
             ++out;
         }
-        slot_infos_.resize(out);
-        slot_weights_.resize(out);
+        slot_infos_.resize(static_cast<std::size_t>(out));
+        slot_weights_.resize(static_cast<std::size_t>(out));
         stale_weight_ = 0;
     }
 
@@ -208,10 +204,11 @@ private:
 
     [[nodiscard]] document_slot next_slot() const
     {
-        if (slot_infos_.size() >= to_index(document_slot::tombstone)) {
+        document_slot const doc_slot = slot_infos_.next_index();
+        if (doc_slot >= document_slot::tombstone) {
             throw std::length_error{"no more document slot is available"};
         }
-        return static_cast<document_slot>(slot_infos_.size());
+        return doc_slot;
     }
 
     void add_slot_weight(std::size_t const weight)
@@ -223,16 +220,16 @@ private:
 
     void kill_slot_weight(document_slot const doc_slot) noexcept
     {
-        std::size_t const weight = slot_weights_[to_index(doc_slot)];
+        std::size_t const weight = slot_weights_[doc_slot];
         live_weight_ -= weight;
         stale_weight_ += weight;
     }
 
-    std::vector<document_slot> id_to_slot_;
-    std::vector<slot_info_t> slot_infos_;
+    typed_index_vector<document_id, document_slot> id_to_slot_;
+    typed_index_vector<document_slot, slot_info_t> slot_infos_;
 
     // Apart from `slot_infos_`, which searches access per posting
-    std::vector<std::uint32_t> slot_weights_;
+    typed_index_vector<document_slot, std::uint32_t> slot_weights_;
     std::size_t live_weight_ = 0;
     std::size_t stale_weight_ = 0;
 };
