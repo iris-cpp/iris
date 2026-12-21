@@ -251,10 +251,10 @@ public:
         base_.shrink_to_fit();
     }
 
-    [[nodiscard]] constexpr reference operator[](IndexT index) { return base_[index.to_index()]; }
-    [[nodiscard]] constexpr const_reference operator[](IndexT index) const { return base_[index.to_index()]; }
-    [[nodiscard]] constexpr reference at(IndexT index) { return base_.at(index.to_index()); }
-    [[nodiscard]] constexpr const_reference at(IndexT index) const { return base_.at(index.to_index()); }
+    [[nodiscard]] constexpr reference operator[](IndexT index) { return base_[static_cast<std::size_t>(index)]; }
+    [[nodiscard]] constexpr const_reference operator[](IndexT index) const { return base_[static_cast<std::size_t>(index)]; }
+    [[nodiscard]] constexpr reference at(IndexT index) { return base_.at(static_cast<std::size_t>(index)); }
+    [[nodiscard]] constexpr const_reference at(IndexT index) const { return base_.at(static_cast<std::size_t>(index)); }
     [[nodiscard]] constexpr reference front() { return base_.front(); }
     [[nodiscard]] constexpr const_reference front() const { return base_.front(); }
     [[nodiscard]] constexpr reference back() { return base_.back(); }

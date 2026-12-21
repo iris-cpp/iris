@@ -42,9 +42,13 @@ struct strong_index
         assert(std::in_range<T>(index));
     }
 
-    [[nodiscard]] constexpr explicit operator T() const noexcept { return value; }
+    [[nodiscard]] constexpr explicit operator T() const noexcept
+        requires (!std::same_as<T, std::size_t>)
+    {
+        return value;
+    }
 
-    [[nodiscard]] constexpr std::size_t to_index() const noexcept
+    [[nodiscard]] constexpr explicit operator std::size_t() const noexcept
     {
         if constexpr (std::is_signed_v<T>) {
             assert(value >= static_cast<T>(0));

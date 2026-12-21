@@ -41,6 +41,11 @@ struct U64Index : iris::strong_index<U64Index, std::uint64_t>
     using iris::strong_index<U64Index, std::uint64_t>::strong_index;
 };
 
+struct SizeIndex : iris::strong_index<SizeIndex, std::size_t>
+{
+    using iris::strong_index<SizeIndex, std::size_t>::strong_index;
+};
+
 struct OtherU32Index : iris::strong_index<OtherU32Index, std::uint32_t>
 {
     using iris::strong_index<OtherU32Index, std::uint32_t>::strong_index;
@@ -103,11 +108,14 @@ TEST_CASE("construction", "[strong_index]")
 TEST_CASE("conversion", "[strong_index]")
 {
     STATIC_CHECK(static_cast<std::uint32_t>(U32Index{42}) == 42);
-    STATIC_CHECK(!std::convertible_to<U32Index, std::uint32_t>);
+    STATIC_CHECK(static_cast<std::size_t>(U32Index{42}) == 42);
+    STATIC_CHECK(static_cast<std::size_t>(I32Index{42}) == 42);
+    STATIC_CHECK(static_cast<std::size_t>(SizeIndex{42}) == 42);
 
-    STATIC_CHECK(std::same_as<decltype(U32Index{42}.to_index()), std::size_t>);
-    STATIC_CHECK(U32Index{42}.to_index() == 42);
-    STATIC_CHECK(I32Index{42}.to_index() == 42);
+    STATIC_CHECK(!std::convertible_to<U32Index, std::uint32_t>);
+    STATIC_CHECK(!std::convertible_to<U32Index, std::size_t>);
+    STATIC_CHECK(!std::convertible_to<SizeIndex, std::size_t>);
+    STATIC_CHECK(!std::is_constructible_v<int, U32Index>);
 }
 
 TEST_CASE("comparison", "[strong_index]")
