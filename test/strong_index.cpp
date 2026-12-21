@@ -23,32 +23,32 @@
 
 struct U8Index : iris::strong_index<U8Index, std::uint8_t>
 {
-    using iris::strong_index<U8Index, std::uint8_t>::strong_index;
+    using strong_index::strong_index;
 };
 
 struct U32Index : iris::strong_index<U32Index, std::uint32_t>
 {
-    using iris::strong_index<U32Index, std::uint32_t>::strong_index;
+    using strong_index::strong_index;
 };
 
 struct I32Index : iris::strong_index<I32Index, std::int32_t>
 {
-    using iris::strong_index<I32Index, std::int32_t>::strong_index;
+    using strong_index::strong_index;
 };
 
 struct U64Index : iris::strong_index<U64Index, std::uint64_t>
 {
-    using iris::strong_index<U64Index, std::uint64_t>::strong_index;
+    using strong_index::strong_index;
 };
 
 struct SizeIndex : iris::strong_index<SizeIndex, std::size_t>
 {
-    using iris::strong_index<SizeIndex, std::size_t>::strong_index;
+    using strong_index::strong_index;
 };
 
 struct OtherU32Index : iris::strong_index<OtherU32Index, std::uint32_t>
 {
-    using iris::strong_index<OtherU32Index, std::uint32_t>::strong_index;
+    using strong_index::strong_index;
 };
 
 TEST_CASE("basic type traits", "[strong_index]")
