@@ -212,7 +212,6 @@ if(PROJECT_IS_TOP_LEVEL)
             snippet
             alloy
             alloy_visit
-            marshal
             indexed_value
             run_length_sequence
             bitset
@@ -222,7 +221,10 @@ if(PROJECT_IS_TOP_LEVEL)
             iris_define_internal_test(${test_name} ${test_name}.cpp)
         endforeach()
 
-        target_link_libraries(iris_marshal_test PRIVATE Iris::Marshal)
+        if(EXISTS ${PROJECT_SOURCE_DIR}/modules/nlohmann_json/CMakeLists.txt)
+            iris_define_internal_test(marshal marshal.cpp)
+            target_link_libraries(iris_marshal_test PRIVATE Iris::Marshal)
+        endif()
 
         set(
             IRIS_TEST_UNITS_TESTS
