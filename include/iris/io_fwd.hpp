@@ -11,12 +11,11 @@
 
 namespace iris::req {
 
-namespace detail {
+namespace detail::ADL_ostreamable_poison_pill {
 
-namespace ADL_ostreamable_poison_pill {
+struct lookup_blocker {};
 
-template<class CharT, class CharTraits, class T>
-void operator<<(std::basic_ostream<CharT, CharTraits>&, T const&) = delete;
+void operator<<(lookup_blocker, lookup_blocker) = delete;
 
 template<class T, class CharT, class CharTraits>
 struct is_ADL_ostreamable_impl : std::false_type {};
@@ -27,9 +26,7 @@ template<class T, class CharT, class CharTraits>
     }
 struct is_ADL_ostreamable_impl<T, CharT, CharTraits> : std::true_type {};
 
-} // ADL_ostreamable_poison_pill
-
-} // detail
+} // detail::ADL_ostreamable_poison_pill
 
 template<class T, class CharT = char, class CharTraits = std::char_traits<CharT>>
 struct is_ADL_ostreamable : detail::ADL_ostreamable_poison_pill::is_ADL_ostreamable_impl<T, CharT, CharTraits> {};
@@ -40,6 +37,6 @@ constexpr bool is_ADL_ostreamable_v = is_ADL_ostreamable<T, CharT, CharTraits>::
 template<class T, class CharT = char, class CharTraits = std::char_traits<CharT>>
 concept ADL_ostreamable = is_ADL_ostreamable_v<T, CharT, CharTraits>;
 
-}  // iris::req
+} // iris::req
 
 #endif

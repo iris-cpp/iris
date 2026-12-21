@@ -216,6 +216,7 @@ if(PROJECT_IS_TOP_LEVEL)
             run_length_sequence
             bitset
             math
+            io
         )
         foreach(test_name IN LISTS IRIS_TEST_IRIS_TESTS)
             iris_define_internal_test(${test_name} ${test_name}.cpp)

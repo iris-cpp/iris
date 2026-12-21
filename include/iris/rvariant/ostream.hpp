@@ -44,7 +44,7 @@ template<class... Ts>
         // Required to work around MSVC bug where it instantiates this function
         // for completely irrelevant call, e.g. `std::cout << "foo"sv << 'c' << std::endl;`
         (sizeof...(Ts) > 0) &&
-        (req::ADL_ostreamable_v<unwrap_recursive_t<Ts>> && ...)
+        (req::is_ADL_ostreamable_v<unwrap_recursive_t<Ts>> && ...)
 std::ostream& operator<<(std::ostream& os, rvariant<Ts...> const& v)
 {
     std::ostream::sentry sentry(os);
