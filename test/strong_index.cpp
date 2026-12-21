@@ -136,11 +136,13 @@ TEST_CASE("hash", "[strong_index]")
 {
     STATIC_CHECK(std::is_nothrow_invocable_r_v<std::size_t, std::hash<U32Index>, U32Index const&>);
 
-    std::unordered_set<U32Index> const indices{U32Index{1}, U32Index{2}, U32Index{1}};
-    CHECK(indices.size() == 2);
-    CHECK(indices.contains(U32Index{1}));
-    CHECK(indices.contains(U32Index{2}));
-    CHECK(!indices.contains(U32Index{3}));
+    {
+        std::unordered_set<U32Index> const indices{U32Index{1}, U32Index{2}, U32Index{1}};
+        CHECK(indices.size() == 2);
+        CHECK(indices.contains(U32Index{1}));
+        CHECK(indices.contains(U32Index{2}));
+        CHECK(!indices.contains(U32Index{3}));
+    }
 }
 
 TEST_CASE("format", "[strong_index]")

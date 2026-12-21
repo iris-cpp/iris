@@ -97,17 +97,19 @@ TEST_CASE("construction from the base container", "[typed_index_vector]")
     STATIC_CHECK(std::is_constructible_v<IntVector, std::vector<int> const&>);
     STATIC_CHECK(std::is_nothrow_constructible_v<IntVector, std::vector<int>&&>);
 
-    STATIC_CHECK([] constexpr {
+    {
         std::vector<int> const elements{1, 2, 3};
         IntVector const vec(elements);
-        return vec.base() == elements && elements.size() == 3;
-    }());
-
-    std::vector<int> elements{1, 2, 3};
-    int const* const data = elements.data();
-    IntVector const vec(std::move(elements));
-    CHECK(vec.data() == data);
-    CHECK(vec.base() == std::vector<int>{1, 2, 3});
+        CHECK(vec.base() == elements);
+        CHECK(elements.size() == 3);
+    }
+    {
+        std::vector<int> elements{1, 2, 3};
+        int const* const data = elements.data();
+        IntVector const vec(std::move(elements));
+        CHECK(vec.data() == data);
+        CHECK(vec.base() == std::vector<int>{1, 2, 3});
+    }
 }
 
 TEST_CASE("base", "[typed_index_vector]")
@@ -117,17 +119,20 @@ TEST_CASE("base", "[typed_index_vector]")
     STATIC_CHECK(std::same_as<decltype(std::declval<IntVector&&>().base()), std::vector<int>&&>);
     STATIC_CHECK(std::same_as<decltype(std::declval<IntVector const&&>().base()), std::vector<int> const&&>);
 
-    STATIC_CHECK([] constexpr {
+    {
         IntVector vec{1, 2};
         vec.base().emplace_back(3);
-        return vec.size() == 3 && vec[ElementIndex{2}] == 3 && std::as_const(vec).base() == std::vector<int>{1, 2, 3};
-    }());
-
-    IntVector vec{1, 2, 3};
-    int const* const data = vec.data();
-    std::vector<int> const moved = std::move(vec).base();
-    CHECK(moved.data() == data);
-    CHECK(moved == std::vector<int>{1, 2, 3});
+        CHECK(vec.size() == 3);
+        CHECK(vec[ElementIndex{2}] == 3);
+        CHECK(std::as_const(vec).base() == std::vector<int>{1, 2, 3});
+    }
+    {
+        IntVector vec{1, 2, 3};
+        int const* const data = vec.data();
+        std::vector<int> const moved = std::move(vec).base();
+        CHECK(moved.data() == data);
+        CHECK(moved == std::vector<int>{1, 2, 3});
+    }
 }
 
 TEST_CASE("next_index", "[typed_index_vector]")
@@ -136,11 +141,12 @@ TEST_CASE("next_index", "[typed_index_vector]")
 
     STATIC_CHECK(IntVector{}.next_index() == ElementIndex{0});
     STATIC_CHECK(IntVector{10, 20}.next_index() == ElementIndex{2});
-    STATIC_CHECK([] constexpr {
+
+    {
         IntVector vec{10, 20};
         vec.pop_back();
-        return vec.next_index() == ElementIndex{1};
-    }());
+        CHECK(vec.next_index() == ElementIndex{1});
+    }
 }
 
 struct TreeNode
@@ -159,12 +165,13 @@ TEST_CASE("emplace_back_indexed", "[typed_index_vector]")
         iris::indexed_value<ElementIndex, std::vector<bool>::reference>
     >);
 
-    STATIC_CHECK([] constexpr {
+    {
         IntVector vec{10};
         auto const [index, value] = vec.emplace_back_indexed(20);
-        return index == ElementIndex{1} && value == 20 && vec.size() == 2;
-    }());
-
+        CHECK(index == ElementIndex{1});
+        CHECK(value == 20);
+        CHECK(vec.size() == 2);
+    }
     {
         StringVector vec{"a"};
         auto const [index, value] = vec.emplace_back_indexed(3, 'x');
@@ -231,11 +238,11 @@ TEST_CASE("vector<bool> operations", "[typed_index_vector]")
     STATIC_CHECK(iris::container::has_flip<BoolVector>);
     STATIC_CHECK(!iris::container::has_flip<IntVector>);
 
-    STATIC_CHECK([] constexpr {
+    {
         BoolVector bits{true, false, false};
         bits.flip();
-        return bits == BoolVector{false, true, true};
-    }());
+        CHECK(bits == BoolVector{false, true, true});
+    }
 }
 
 template<class T>
