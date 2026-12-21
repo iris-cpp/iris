@@ -5,6 +5,7 @@
 
 #include <iris/config.hpp> // IWYU pragma: keep
 
+#include <string_view>
 #include <format>
 #include <type_traits>
 
