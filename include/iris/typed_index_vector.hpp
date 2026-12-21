@@ -269,7 +269,7 @@ public:
 
     [[nodiscard]] constexpr IndexT next_index() const
     {
-        return IndexT{static_cast<std::size_t>(base_.size())};
+        return static_cast<IndexT>(static_cast<std::size_t>(base_.size()));
     }
 
     [[nodiscard]] constexpr T* data() noexcept { return base_.data(); }
@@ -286,8 +286,8 @@ public:
     constexpr indexed_value<IndexT, reference> emplace_back_indexed(Args&&... args)
     {
         check_invariants();
-        reference value = base_.emplace_back(std::forward<Args>(args)...);
-        return {IndexT{static_cast<std::size_t>(base_.size() - 1)}, value};
+        IndexT const index = this->next_index();
+        return {index, base_.emplace_back(std::forward<Args>(args)...)};
     }
 
     constexpr void push_back(T const& value)

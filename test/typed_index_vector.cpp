@@ -189,6 +189,43 @@ TEST_CASE("emplace_back_indexed", "[typed_index_vector]")
     }
 }
 
+enum struct EnumIndex : std::uint32_t
+{};
+
+TEST_CASE("index-like types", "[typed_index_vector]")
+{
+    using IntIndexedVector = iris::typed_index_vector<int, std::string>;
+    using EnumIndexedVector = iris::typed_index_vector<EnumIndex, std::string>;
+
+    STATIC_CHECK(std::same_as<
+        decltype(std::declval<IntIndexedVector&>().emplace_back_indexed()),
+        iris::indexed_value<int, std::string&>
+    >);
+    STATIC_CHECK(std::same_as<
+        decltype(std::declval<EnumIndexedVector&>().emplace_back_indexed()),
+        iris::indexed_value<EnumIndex, std::string&>
+    >);
+
+    {
+        IntIndexedVector vec{"a"};
+        CHECK(vec.next_index() == 1);
+        auto const [index, value] = vec.emplace_back_indexed("b");
+        CHECK(index == 1);
+        CHECK(&value == &vec[index]);
+        CHECK(vec.at(index) == "b");
+        CHECK(vec.next_index() == 2);
+    }
+    {
+        EnumIndexedVector vec{"a"};
+        CHECK(vec.next_index() == EnumIndex{1});
+        auto const [index, value] = vec.emplace_back_indexed("b");
+        CHECK(index == EnumIndex{1});
+        CHECK(&value == &vec[index]);
+        CHECK(vec.at(index) == "b");
+        CHECK(vec.next_index() == EnumIndex{2});
+    }
+}
+
 TEST_CASE("vector<bool> operations", "[typed_index_vector]")
 {
     STATIC_CHECK(iris::container::has_flip<BoolVector>);
