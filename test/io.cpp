@@ -11,8 +11,11 @@
 
 TEST_CASE("ADL_ostreamable")
 {
-    STATIC_CHECK(iris::req::ADL_ostreamable<char>);
-    STATIC_CHECK(iris::req::ADL_ostreamable<std::filesystem::path>);
+    STATIC_CHECK(iris::req::ADL_ostreamable<char, char>);
+    STATIC_CHECK(iris::req::ADL_ostreamable<wchar_t, wchar_t>);
+
+    STATIC_CHECK(iris::req::ADL_ostreamable<std::filesystem::path, char>);
+    STATIC_CHECK(iris::req::ADL_ostreamable<std::filesystem::path, wchar_t>);
 
     // `*NonStreamable` do NOT satisfy ADL_ostreamable, though global `operator<<` is visible
     STATIC_CHECK(!iris::req::ADL_ostreamable<DirectNonStreamable_ns::DirectNonStreamable>);
