@@ -140,12 +140,16 @@ template<class T>
 struct is_serializable_scalar<T> : std::true_type
 {};
 
+// `bool` is excluded because `explicit operator bool` conventionally reports a state
+// rather than the wrapped value (e.g. `std::expected<bool, E>::has_value()`).
 template<class T>
 concept value_wrapper =
     requires(T const& wrapper) {
         typename T::value_type;
-        static_cast<typename T::value_type>(wrapper);
+        static_cast<T::value_type>(wrapper);
     } &&
+    !std::same_as<std::remove_cvref_t<typename T::value_type>, T> &&
+    !std::same_as<std::remove_cvref_t<typename T::value_type>, bool> &&
     std::constructible_from<T, typename T::value_type>;
 
 // ---------------------------------------------------
@@ -407,7 +411,7 @@ concept deserializable_tuple =
 template<class T, class Format = generic_format>
 concept deserializable_wrapper =
     serializable_wrapper<T, Format> &&
-    detail::loadable<T, Format>;
+    detail::is_deserializable_impl<T, Format>();
 
 template<class T, class Format = generic_format>
 concept deserializable =

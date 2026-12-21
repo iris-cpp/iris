@@ -173,10 +173,19 @@ public:
             value = node_->get<bool>();
 
         } else if constexpr (std::is_integral_v<T>) {
-            if (!node_->is_number_integer() && !node_->is_number_unsigned()) return false;
-            auto const wide = node_->get<std::int64_t>();
-            if (!std::in_range<T>(wide)) return false;
-            value = static_cast<T>(wide);
+            if (node_->is_number_unsigned()) {
+                auto const wide = node_->get<std::uint64_t>();
+                if (!std::in_range<T>(wide)) return false;
+                value = static_cast<T>(wide);
+
+            } else if (node_->is_number_integer()) {
+                auto const wide = node_->get<std::int64_t>();
+                if (!std::in_range<T>(wide)) return false;
+                value = static_cast<T>(wide);
+
+            } else {
+                return false;
+            }
 
         } else if constexpr (std::is_floating_point_v<T>) {
             if (!node_->is_number()) return false;

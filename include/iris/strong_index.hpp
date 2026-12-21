@@ -122,8 +122,8 @@ struct strong_index
         }
 
         wide_unsigned const distance = static_cast<wide_unsigned>(b.value) - static_cast<wide_unsigned>(a.value);
-        assert(std::in_range<difference_type>(distance));
-        return -static_cast<difference_type>(distance);
+        assert(distance <= magnitude(std::numeric_limits<difference_type>::min()));
+        return static_cast<difference_type>(wide_unsigned{0} - distance);
     }
 
     T value{};

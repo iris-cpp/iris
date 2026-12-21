@@ -9,6 +9,7 @@
 
 #include <iris/format.hpp>
 #include <iris/strong_index.hpp>
+#include <iris/units/quantity.hpp>
 
 #include <concepts>
 #include <string>
@@ -18,6 +19,8 @@
 #include <unordered_map>
 #include <flat_map>
 #include <optional>
+#include <expected>
+#include <limits>
 #include <type_traits>
 
 #include <cstdint>
@@ -139,6 +142,13 @@ TEST_CASE("marshal: serialize (builtin types)")
         json::save(j, value);
         CHECK(j.get<int>() == value);
         CHECK(json::load<int>(j) == value);
+    }
+    {
+        nlohmann::json j;
+        auto const value = std::numeric_limits<std::uint64_t>::max();
+        json::save(j, value);
+        CHECK(json::load<std::uint64_t>(j) == value);
+        CHECK_THROWS_AS((void)json::load<std::int32_t>(j), marshal::load_error);
     }
 
     {
@@ -438,12 +448,54 @@ struct WrapperTestIndex : iris::strong_index<WrapperTestIndex, std::uint32_t>
     using strong_index::strong_index;
 };
 
+template<class T>
+struct WrapperTestCount final : iris::units::quantity<T>
+{
+    using iris::units::quantity<T>::quantity;
+};
+
 struct NonSerializableWrapper
 {
     using value_type = NonSerializable;
 
     explicit NonSerializableWrapper(NonSerializable) {}
     explicit operator NonSerializable() const { return {}; }
+};
+
+struct SelfValueType
+{
+    using value_type = SelfValueType;
+};
+
+struct SaveOnlyWrapper
+{
+    using value_type = int;
+
+    int value;
+
+    explicit SaveOnlyWrapper(int value) : value(value) {}
+    SaveOnlyWrapper& operator=(SaveOnlyWrapper const&) = delete;
+    explicit operator int() const { return value; }
+};
+
+struct ProxiedWrapper
+{
+    using value_type = int;
+
+    int value = 0;
+
+    ProxiedWrapper() = default;
+    explicit ProxiedWrapper(int value) : value(value) {}
+    explicit operator int() const { return value; }
+};
+
+template<>
+struct iris::marshal::adapted_proxy_traits<ProxiedWrapper, json::format>
+{
+    using native_type = std::string;
+
+    [[nodiscard]] static native_type to_native_type(ProxiedWrapper const& wrapper) { return std::to_string(wrapper.value); }
+    [[nodiscard]] static ProxiedWrapper from_native_type(native_type const& str) { return ProxiedWrapper{std::stoi(str)}; }
 };
 
 struct DataWithIndex
@@ -463,21 +515,42 @@ TEST_CASE("marshal: serialize (value wrapper)")
     STATIC_CHECK(json::deserializable_array<std::vector<WrapperTestIndex>>);
     STATIC_CHECK(json::serializable_optional<std::optional<WrapperTestIndex>>);
     STATIC_CHECK(json::deserializable_optional<std::optional<WrapperTestIndex>>);
+    STATIC_CHECK(!json::deserializable_wrapper<WrapperTestIndex const>);
 
     STATIC_CHECK(!json::serializable<NonSerializableWrapper>);
     STATIC_CHECK(!json::serializable<std::integral_constant<int, 3>>);
+    STATIC_CHECK(!json::serializable<SelfValueType>);
+    STATIC_CHECK(!json::serializable<std::expected<bool, int>>);
 
+    STATIC_CHECK(json::serializable_wrapper<SaveOnlyWrapper>);
+    STATIC_CHECK(!json::deserializable<SaveOnlyWrapper>);
+
+    STATIC_CHECK(json::serializable_proxy<ProxiedWrapper>);
+    STATIC_CHECK(!json::serializable_wrapper<ProxiedWrapper>);
     {
         nlohmann::json j;
-        WrapperTestIndex const idx{std::uint32_t{42}};
-        json::save(j, idx);
-        CHECK(j.get<std::uint32_t>() == 42);
-        CHECK(json::load<WrapperTestIndex>(j) == idx);
+        json::save(j, ProxiedWrapper{5});
+        CHECK(j.get<std::string>() == "5"sv);
     }
 
     {
         nlohmann::json j;
-        std::vector<WrapperTestIndex> const indices{WrapperTestIndex{std::uint32_t{1}}, WrapperTestIndex{std::uint32_t{2}}};
+        WrapperTestIndex const idx{42};
+        json::save(j, idx);
+        CHECK(j.get<std::uint32_t>() == 42);
+        CHECK(json::load<WrapperTestIndex>(j) == idx);
+    }
+    {
+        nlohmann::json j;
+        WrapperTestCount<int> const count{3};
+        json::save(j, count);
+        CHECK(j.get<int>() == 3);
+        CHECK(json::load<WrapperTestCount<int>>(j) == count);
+    }
+
+    {
+        nlohmann::json j;
+        std::vector<WrapperTestIndex> const indices{WrapperTestIndex{1}, WrapperTestIndex{2}};
         json::save(j, indices);
         CHECK(j.get<std::vector<std::uint32_t>>() == std::vector<std::uint32_t>{1, 2});
         CHECK(json::load<std::vector<WrapperTestIndex>>(j) == indices);
@@ -486,7 +559,7 @@ TEST_CASE("marshal: serialize (value wrapper)")
     {
         nlohmann::json j;
         DataWithIndex data;
-        data.set_index(WrapperTestIndex{std::uint32_t{7}});
+        data.set_index(WrapperTestIndex{7});
         json::save(j, data);
         CHECK(j.at("index").get<std::uint32_t>() == 7);
         CHECK(json::load<DataWithIndex>(j).get_index() == data.get_index());

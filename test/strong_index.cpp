@@ -94,6 +94,7 @@ TEST_CASE("construction", "[strong_index]")
     STATIC_CHECK(!brace_constructible_from_non_constant<I32Index, std::uint32_t>);
     STATIC_CHECK(brace_constructible_from_minus_one<I32Index>);
 
+    STATIC_CHECK(!std::convertible_to<int, U32Index>);
     STATIC_CHECK(!std::convertible_to<std::uint32_t, U32Index>);
     STATIC_CHECK(!std::convertible_to<std::size_t, U32Index>);
     STATIC_CHECK(!std::convertible_to<std::ptrdiff_t, U32Index>);
@@ -111,6 +112,7 @@ TEST_CASE("conversion", "[strong_index]")
 
 TEST_CASE("comparison", "[strong_index]")
 {
+    STATIC_CHECK(std::totally_ordered<U32Index>);
     STATIC_CHECK(!std::equality_comparable_with<U32Index, std::uint32_t>);
     STATIC_CHECK(!std::equality_comparable_with<U32Index, OtherU32Index>);
 
@@ -150,6 +152,8 @@ TEST_CASE("increment and decrement", "[strong_index]")
     STATIC_CHECK(std::same_as<std::iter_difference_t<U32Index>, U32Index::difference_type>);
     STATIC_CHECK(std::weakly_incrementable<U32Index>);
     STATIC_CHECK(std::incrementable<U32Index>);
+    STATIC_CHECK(++U32Index{0} == U32Index{1});
+    STATIC_CHECK(--U32Index{1} == U32Index{0});
 
     {
         U32Index idx{0};
@@ -184,9 +188,6 @@ TEST_CASE("increment and decrement", "[strong_index]")
 
 TEST_CASE("arithmetic", "[strong_index]")
 {
-    STATIC_CHECK(std::totally_ordered<U32Index>);
-    STATIC_CHECK(!std::convertible_to<int, U32Index>);
-
     {
         U32Index idx{3};
         U32Index const& result = idx += 2;
@@ -200,47 +201,40 @@ TEST_CASE("arithmetic", "[strong_index]")
         CHECK(idx.value == 1);
     }
 
-    CHECK((U32Index{1} + 2).value == 3);
-    CHECK((2 + U32Index{1}).value == 3);
-    CHECK((U32Index{1} - 1).value == 0);
-    CHECK(U32Index{5} - U32Index{2} == 3);
-    CHECK(U32Index{2} - U32Index{5} == -3);
+    STATIC_CHECK((U32Index{1} + 2).value == 3);
+    STATIC_CHECK((2 + U32Index{1}).value == 3);
+    STATIC_CHECK((U32Index{1} - 1).value == 0);
+    STATIC_CHECK(U32Index{5} - U32Index{2} == 3);
+    STATIC_CHECK(U32Index{2} - U32Index{5} == -3);
 
     {
-        U8Index idx{std::uint8_t{5}};
+        U8Index idx{5};
         idx += -2;
         CHECK(idx.value == 3);
         idx -= -4;
         CHECK(idx.value == 7);
     }
-    CHECK(U8Index{std::uint8_t{3}} - U8Index{std::uint8_t{4}} == -1);
-
-    {
-        U32Index idx{std::uint32_t{5}};
-        idx += -2;
-        CHECK(idx.value == 3);
-    }
-    CHECK(U32Index{std::uint32_t{3}} - U32Index{std::uint32_t{4}} == -1);
+    STATIC_CHECK(U8Index{3} - U8Index{4} == -1);
 }
 
 TEST_CASE("arithmetic across the value range", "[strong_index]")
 {
     {
-        U32Index idx{std::uint32_t{0}};
+        U32Index idx{0};
         idx += 4'000'000'000;
         CHECK(idx.value == 4'000'000'000U);
         idx -= 4'000'000'000;
         CHECK(idx.value == 0);
     }
     {
-        U8Index idx{std::uint8_t{250}};
+        U8Index idx{250};
         idx += 5;
         CHECK(idx.value == 255);
         idx -= 255;
         CHECK(idx.value == 0);
     }
-    CHECK(U32Index{std::uint32_t{4'000'000'000U}} - U32Index{std::uint32_t{0}} == 4'000'000'000);
-    CHECK(U32Index{std::uint32_t{0}} - U32Index{std::uint32_t{4'000'000'000U}} == -4'000'000'000);
+    STATIC_CHECK(U32Index{4'000'000'000U} - U32Index{0} == 4'000'000'000);
+    STATIC_CHECK(U32Index{0} - U32Index{4'000'000'000U} == -4'000'000'000);
 
     {
         I32Index idx{-5};
@@ -249,12 +243,13 @@ TEST_CASE("arithmetic across the value range", "[strong_index]")
         idx -= 10;
         CHECK(idx.value == -5);
     }
-    CHECK(I32Index{5} - I32Index{-5} == 10);
-    CHECK(I32Index{-5} - I32Index{5} == -10);
-    CHECK(I32Index{std::numeric_limits<std::int32_t>::max()} - I32Index{std::numeric_limits<std::int32_t>::min()} == 4'294'967'295);
+    STATIC_CHECK(I32Index{5} - I32Index{-5} == 10);
+    STATIC_CHECK(I32Index{-5} - I32Index{5} == -10);
+    STATIC_CHECK(I32Index{std::numeric_limits<std::int32_t>::max()} - I32Index{std::numeric_limits<std::int32_t>::min()} == 4'294'967'295);
 
-    CHECK(U64Index{std::numeric_limits<std::uint64_t>::max()} - U64Index{std::numeric_limits<std::uint64_t>::max() - 3} == 3);
-    CHECK(U64Index{std::numeric_limits<std::uint64_t>::max() - 3} - U64Index{std::numeric_limits<std::uint64_t>::max()} == -3);
+    STATIC_CHECK(U64Index{std::numeric_limits<std::uint64_t>::max()} - U64Index{std::numeric_limits<std::uint64_t>::max() - 3} == 3);
+    STATIC_CHECK(U64Index{std::numeric_limits<std::uint64_t>::max() - 3} - U64Index{std::numeric_limits<std::uint64_t>::max()} == -3);
+    STATIC_CHECK(U64Index{0} - U64Index{std::uint64_t{1} << 63U} == std::numeric_limits<std::ptrdiff_t>::min());
     {
         U64Index idx{std::numeric_limits<std::uint64_t>::max() - 3};
         idx += 3;
@@ -279,5 +274,5 @@ TEST_CASE("iota", "[strong_index]")
         CHECK(*(indices.begin() + 2) == U32Index{2});
     }
 
-    CHECK(std::views::iota(U32Index{std::uint32_t{0}}, U32Index{std::uint32_t{3'000'000'000U}}).size() == 3'000'000'000U);
+    CHECK(std::views::iota(U32Index{0}, U32Index{3'000'000'000U}).size() == 3'000'000'000U);
 }
