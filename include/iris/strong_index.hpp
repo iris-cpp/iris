@@ -89,13 +89,13 @@ struct strong_index
 
     constexpr Derived& operator+=(difference_type n) noexcept
     {
-        advance(n >= 0, magnitude(n));
+        this->advance(n >= 0, strong_index::magnitude(n));
         return static_cast<Derived&>(*this);
     }
 
     constexpr Derived& operator-=(difference_type n) noexcept
     {
-        advance(n < 0, magnitude(n));
+        this->advance(n < 0, strong_index::magnitude(n));
         return static_cast<Derived&>(*this);
     }
 
@@ -126,7 +126,7 @@ struct strong_index
         }
 
         wide_unsigned const distance = static_cast<wide_unsigned>(b.value) - static_cast<wide_unsigned>(a.value);
-        assert(distance <= magnitude(std::numeric_limits<difference_type>::min()));
+        assert(distance <= strong_index::magnitude(std::numeric_limits<difference_type>::min()));
         return static_cast<difference_type>(wide_unsigned{0} - distance);
     }
 

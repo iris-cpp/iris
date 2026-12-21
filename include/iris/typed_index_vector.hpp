@@ -9,6 +9,7 @@
 #include <iris/container/traits.hpp>
 #include <iris/compare.hpp>
 #include <iris/hash.hpp>
+#include <iris/indexed_value.hpp>
 
 #include <vector>
 #include <memory>
@@ -163,6 +164,7 @@ public:
 
     constexpr typed_index_vector& operator=(std::initializer_list<T> il)
     {
+        check_invariants();
         base_ = il;
         return *this;
     }
@@ -170,22 +172,26 @@ public:
     template<container::compatible_iterator<T> InputIt>
     constexpr void assign(InputIt first, InputIt last)
     {
+        check_invariants();
         base_.assign(first, last);
     }
 
     template<container::compatible_range<T> R>
     constexpr void assign_range(R&& r)
     {
+        check_invariants();
         base_.assign_range(std::forward<R>(r));
     }
 
     constexpr void assign(size_type n, T const& value)
     {
+        check_invariants();
         base_.assign(n, value);
     }
 
     constexpr void assign(std::initializer_list<T> il)
     {
+        check_invariants();
         base_.assign(il);
     }
 
@@ -236,6 +242,7 @@ public:
 
     constexpr void resize(size_type n, T const& value)
     {
+        check_invariants();
         base_.resize(n, value);
     }
 
@@ -260,28 +267,45 @@ public:
     [[nodiscard]] constexpr reference back() { return base_.back(); }
     [[nodiscard]] constexpr const_reference back() const { return base_.back(); }
 
+    [[nodiscard]] constexpr IndexT next_index() const
+    {
+        return IndexT{static_cast<std::size_t>(base_.size())};
+    }
+
     [[nodiscard]] constexpr T* data() noexcept { return base_.data(); }
     [[nodiscard]] constexpr T const* data() const noexcept { return base_.data(); }
 
     template<class... Args>
     constexpr reference emplace_back(Args&&... args)
     {
+        check_invariants();
         return base_.emplace_back(std::forward<Args>(args)...);
+    }
+
+    template<class... Args>
+    constexpr indexed_value<IndexT, reference> emplace_back_indexed(Args&&... args)
+    {
+        check_invariants();
+        reference value = base_.emplace_back(std::forward<Args>(args)...);
+        return {IndexT{static_cast<std::size_t>(base_.size() - 1)}, value};
     }
 
     constexpr void push_back(T const& value)
     {
+        check_invariants();
         base_.push_back(value);
     }
 
     constexpr void push_back(T&& value)
     {
+        check_invariants();
         base_.push_back(std::move(value));
     }
 
     template<container::compatible_range<T> R>
     constexpr void append_range(R&& r)
     {
+        check_invariants();
         base_.append_range(std::forward<R>(r));
     }
 
@@ -289,18 +313,21 @@ public:
         requires requires(base_type& base, Args&&... args) { base.try_emplace_back(std::forward<Args>(args)...); }
     [[nodiscard]] constexpr pointer try_emplace_back(Args&&... args)
     {
+        check_invariants();
         return base_.try_emplace_back(std::forward<Args>(args)...);
     }
 
     [[nodiscard]] constexpr pointer try_push_back(T const& value)
         requires requires(base_type& base) { base.try_push_back(value); }
     {
+        check_invariants();
         return base_.try_push_back(value);
     }
 
     [[nodiscard]] constexpr pointer try_push_back(T&& value)
         requires requires(base_type& base) { base.try_push_back(std::move(value)); }
     {
+        check_invariants();
         return base_.try_push_back(std::move(value));
     }
 
@@ -308,6 +335,7 @@ public:
         requires requires(base_type& base, R&& r) { base.try_append_range(std::forward<R>(r)); }
     [[nodiscard]] constexpr std::ranges::borrowed_iterator_t<R> try_append_range(R&& r)
     {
+        check_invariants();
         return base_.try_append_range(std::forward<R>(r));
     }
 
@@ -315,18 +343,21 @@ public:
         requires requires(base_type& base, Args&&... args) { base.unchecked_emplace_back(std::forward<Args>(args)...); }
     constexpr reference unchecked_emplace_back(Args&&... args)
     {
+        check_invariants();
         return base_.unchecked_emplace_back(std::forward<Args>(args)...);
     }
 
     constexpr reference unchecked_push_back(T const& value)
         requires requires(base_type& base) { base.unchecked_push_back(value); }
     {
+        check_invariants();
         return base_.unchecked_push_back(value);
     }
 
     constexpr reference unchecked_push_back(T&& value)
         requires requires(base_type& base) { base.unchecked_push_back(std::move(value)); }
     {
+        check_invariants();
         return base_.unchecked_push_back(std::move(value));
     }
 
@@ -338,38 +369,45 @@ public:
     template<class... Args>
     constexpr iterator emplace(const_iterator pos, Args&&... args)
     {
+        check_invariants();
         return base_.emplace(pos, std::forward<Args>(args)...);
     }
 
     constexpr iterator insert(const_iterator pos, T const& value)
     {
+        check_invariants();
         return base_.insert(pos, value);
     }
 
     constexpr iterator insert(const_iterator pos, T&& value)
     {
+        check_invariants();
         return base_.insert(pos, std::move(value));
     }
 
     constexpr iterator insert(const_iterator pos, size_type n, T const& value)
     {
+        check_invariants();
         return base_.insert(pos, n, value);
     }
 
     template<container::compatible_iterator<T> InputIt>
     constexpr iterator insert(const_iterator pos, InputIt first, InputIt last)
     {
+        check_invariants();
         return base_.insert(pos, first, last);
     }
 
     template<container::compatible_range<T> R>
     constexpr iterator insert_range(const_iterator pos, R&& r)
     {
+        check_invariants();
         return base_.insert_range(pos, std::forward<R>(r));
     }
 
     constexpr iterator insert(const_iterator pos, std::initializer_list<T> il)
     {
+        check_invariants();
         return base_.insert(pos, il);
     }
 
