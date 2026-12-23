@@ -3,47 +3,12 @@
 
 // SPDX-License-Identifier: MIT
 
-#include <iris/config.hpp> // IWYU pragma: keep
+#warning "This header is deprecated; `#include <iris/alloy/format.hpp>` instead. \
+`ostream.hpp` is also available, but its use is strongly discouraged because modern \
+C++ applications do not need it; include it only if a legacy framework requires \
+`operator<<` (e.g., a unit test framework)."
 
-#include <iris/io_fwd.hpp>
-
-#include <iris/alloy/tuple.hpp>
-
-#include <ostream>
-#include <utility>
-
-#include <cstddef> // IWYU pragma: keep
-
-namespace iris::alloy {
-
-namespace detail {
-
-template<class IndexSeq>
-struct tuple_ostream_impl;
-
-template<std::size_t... Is>
-struct tuple_ostream_impl<std::index_sequence<Is...>>
-{
-    template<class... Ts>
-    static constexpr std::ostream& apply(std::ostream& os, tuple<Ts...> const& t)
-    {
-        os << '(';
-        [[maybe_unused]] bool first = true;
-        ((std::exchange(first, false) ? os << alloy::get<Is>(t) : os << ", " << alloy::get<Is>(t)), ...);
-        os << ')';
-        return os;
-    }
-};
-
-} // detail
-
-template<class... Ts>
-    requires std::conjunction_v<req::ADL_ostreamable<Ts>...>
-std::ostream& operator<<(std::ostream& os, tuple<Ts...> const& t)
-{
-    return detail::tuple_ostream_impl<std::make_index_sequence<sizeof...(Ts)>>::apply(os, t);
-}
-
-} // iris::alloy
+#include <iris/alloy/format.hpp> // IWYU pragma: export
+#include <iris/alloy/ostream.hpp> // IWYU pragma: export
 
 #endif

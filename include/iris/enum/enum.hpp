@@ -5,9 +5,11 @@
 
 #include <iris/config.hpp> // IWYU pragma: keep
 
-#include <format>
+#include <iris/string.hpp>
+
 #include <limits>
 #include <ranges>
+#include <string_view>
 #include <utility>
 #include <array>
 #include <concepts>
@@ -214,6 +216,36 @@ template<BitopsEnabledEnum EnumT>
 }
 
 
+template<BitopsEnabledEnum EnumT>
+[[nodiscard]] constexpr EnumT parse_flag(StringLike auto const& str) noexcept
+{
+    return enum_traits<EnumT>::parse(std::basic_string_view{str});
+}
+
+template<BitopsEnabledEnum EnumT>
+[[nodiscard]] constexpr EnumT parse_flags(StringLike auto const& str, StringLike auto const& delim) noexcept
+{
+    using namespace iris::enum_bitops_operators;
+
+    std::basic_string_view str_sv{str};
+    std::basic_string_view delim_sv{delim};
+
+    EnumT res{};
+
+    for (auto const& r : str_sv | std::views::split(delim_sv)) {
+        std::basic_string_view const part_str{r.begin(), r.end()};
+
+        auto const part = iris::parse_flag<EnumT>(part_str);
+        if (part == EnumT{}) {
+            return EnumT{};
+        }
+        res |= part;
+    }
+
+    return res;
+}
+
+
 namespace detail {
 
 struct each_bit_fn
@@ -232,44 +264,10 @@ struct each_bit_fn
     }
 };
 
-template<class T, class CharT>
-constexpr bool to_string_formattable = requires(T const& val) {
-    { to_string(val) } -> std::formattable<CharT>;
-};
-
-template<class T>
-using to_string_t = std::remove_cvref_t<decltype(to_string(std::declval<T const&>()))>;
-
 } // detail
 
 inline constexpr detail::each_bit_fn each_bit{};
 
 } // iris
-
-template<iris::Enum EnumT, class CharT>
-    requires iris::detail::to_string_formattable<EnumT, CharT>
-struct std::formatter<EnumT, CharT> : std::formatter<iris::detail::to_string_t<EnumT>, CharT>
-{
-    using base_formatter = std::formatter<iris::detail::to_string_t<EnumT>, CharT>;
-
-    template<class Context>
-    auto format(EnumT const& val, Context& ctx) const
-    {
-        return base_formatter::format(to_string(val), ctx);
-    }
-};
-
-template<iris::Enum EnumT, class CharT>
-    requires (!iris::detail::to_string_formattable<EnumT, CharT>)
-struct std::formatter<EnumT, CharT> : std::formatter<std::underlying_type_t<EnumT>, CharT>
-{
-    using base_formatter = std::formatter<std::underlying_type_t<EnumT>, CharT>;
-
-    template<class Context>
-    auto format(EnumT const& val, Context& ctx) const
-    {
-        return base_formatter::format(std::to_underlying(val), ctx);
-    }
-};
 
 #endif

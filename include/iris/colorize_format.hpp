@@ -19,10 +19,10 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <unordered_map>
 #include <vector>
-#include <ostream>
 
 #include <cstdint>
 
@@ -1163,18 +1163,6 @@ constexpr Out colorize_format_to(Out out, colorize_config const& cfg, std::strin
 #else
     return std::vformat_to(std::move(out), ansi_colorize::colorize(colorized_string_view{str, &cfg}, &cfg), std::make_format_args(args...));
 #endif
-}
-
-template<class... Args>
-constexpr auto colorize_format_to(std::ostream& os, colorized_string_view str, Args&&... args)
-{
-    return ansi_colorize::colorize_format_to(std::ostreambuf_iterator{os}, str, std::forward<Args>(args)...);
-}
-
-template<class... Args>
-constexpr auto colorize_format_to(std::ostream& os, colorize_config const& cfg, std::string_view str, Args&&... args)
-{
-    return ansi_colorize::colorize_format_to(std::ostreambuf_iterator{os}, cfg, str, std::forward<Args>(args)...);
 }
 
 } // ansi_colorize
