@@ -58,6 +58,12 @@ TEST_CASE("alloy: visit")
         #undef IRIS_TEST_VISIT
     }
 
+    {
+        struct A { int value; };
+        STATIC_CHECK(alloy::visit_at(1, &A::value, std::tuple{A{1}, A{2}}) == 2);
+        STATIC_CHECK(noexcept(alloy::visit_at(1, &A::value, std::tuple{A{1}, A{2}})));
+    }
+
     // Check "all noexcept" is working
     {
         constexpr auto conditionally_throwing_f = []<std::size_t I>(std::integral_constant<std::size_t, I>, auto&& elem)

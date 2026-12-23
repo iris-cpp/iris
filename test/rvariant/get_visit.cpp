@@ -26,33 +26,35 @@ struct Index
         // non-trivial
     }
 
+    static constexpr std::size_t index = I;
     int value = I * 2;
 };
 
-template<std::size_t Size, class Seq = std::make_index_sequence<Size>>
+template<std::size_t I>
+struct TrivialIndex
+{
+    static constexpr std::size_t index = I;
+};
+
+template<template<std::size_t> class Alternative, class Seq>
 struct many_V_impl;
 
-template<std::size_t Size, std::size_t... Is>
-struct many_V_impl<Size, std::index_sequence<Is...>>
+template<template<std::size_t> class Alternative, std::size_t... Is>
+struct many_V_impl<Alternative, std::index_sequence<Is...>>
 {
-    using type = iris::rvariant<Index<Is>...>;
+    using type = iris::rvariant<Alternative<Is>...>;
 };
 
 template<std::size_t Size>
-using many_V_t = many_V_impl<Size>::type;
+using many_V_t = many_V_impl<Index, std::make_index_sequence<Size>>::type;
+
+template<std::size_t Size>
+using never_valueless_V_t = many_V_impl<TrivialIndex, std::make_index_sequence<Size>>::type;
 
 } // anonymous
 
-TEST_CASE("raw_get", "[detail]")
+TEST_CASE("get: many alternatives")
 {
-    using iris::detail::raw_get;
-    using Storage = iris::detail::make_variadic_union_t<int>;
-
-    STATIC_REQUIRE(std::is_same_v<decltype(raw_get<0>(std::declval<Storage&>())), int&>);
-    STATIC_REQUIRE(std::is_same_v<decltype(raw_get<0>(std::declval<Storage const&>())), int const&>);
-    STATIC_REQUIRE(std::is_same_v<decltype(raw_get<0>(std::declval<Storage&&>())), int&&>);
-    STATIC_REQUIRE(std::is_same_v<decltype(raw_get<0>(std::declval<Storage const&&>())), int const&&>);
-
     {
         using V = many_V_t<1>;
         constexpr V v(std::in_place_index<0>);
@@ -112,6 +114,11 @@ TEST_CASE("raw_get", "[detail]")
 // NOLINTBEGIN(performance-move-const-arg)
 TEST_CASE("get")
 {
+    STATIC_CHECK(std::is_same_v<decltype(iris::get<0>(std::declval<iris::rvariant<int>&>())), int&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::get<0>(std::declval<iris::rvariant<int> const&>())), int const&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::get<0>(std::declval<iris::rvariant<int>>())), int&&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::get<0>(std::declval<iris::rvariant<int> const>())), int const&&>);
+
     {
         iris::rvariant<int, float> var = 42;
         REQUIRE(iris::get<0>(std::as_const(var)) == 42);
@@ -155,6 +162,11 @@ TEST_CASE("get", "[wrapper]")
 
 TEST_CASE("unsafe_get")
 {
+    STATIC_CHECK(std::is_same_v<decltype(iris::unsafe_get<0>(std::declval<iris::rvariant<int>&>())), int&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::unsafe_get<0>(std::declval<iris::rvariant<int> const&>())), int const&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::unsafe_get<0>(std::declval<iris::rvariant<int>>())), int&&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::unsafe_get<0>(std::declval<iris::rvariant<int> const>())), int const&&>);
+
     {
         iris::rvariant<int, float> var = 42;
         REQUIRE(iris::unsafe_get<0>(std::as_const(var)) == 42);
@@ -231,273 +243,6 @@ TEST_CASE("get_if", "[wrapper]")
 
 namespace {
 
-template<bool IsNoexcept, class R, class F, class Visitor, class Storage>
-constexpr bool is_noexcept_invocable_r_v = std::conditional_t<
-    IsNoexcept,
-    std::conjunction<std::is_invocable_r<R, F, Visitor, Storage>, std::is_nothrow_invocable_r<R, F, Visitor, Storage>>,
-    std::conjunction<std::is_invocable_r<R, F, Visitor, Storage>, std::negation<std::is_nothrow_invocable_r<R, F, Visitor, Storage>>>
->::value;
-
-} // anonymous
-
-TEST_CASE("raw_visit", "[detail]")
-{
-    using iris::detail::raw_visit_dispatch;
-    using iris::detail::raw_visit_table;
-    using iris::detail::raw_visit_noexcept_all;
-    using Storage = iris::detail::make_variadic_union_t<int, double>;
-    using iris::detail::valueless_t;
-
-    // NOLINTBEGIN(cppcoreguidelines-rvalue-reference-param-not-moved)
-
-    // invoke(overload{noexcept(true), noexcept(true)}, &)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int&) noexcept(true) { return true; },
-            [](std::in_place_index_t<1>, double&) noexcept(true) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(raw_visit_noexcept_all<Visitor const&, Storage&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[0 + 1]), Visitor const&, Storage&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[1 + 1]), Visitor const&, Storage&>);
-    }
-    // invoke(overload{noexcept(true), noexcept(false)}, &)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int&) noexcept(false) { return true; },
-            [](std::in_place_index_t<1>, double&) noexcept(false) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(!raw_visit_noexcept_all<bool, Visitor const&, Storage&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[0 + 1]), Visitor const&, Storage&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[1 + 1]), Visitor const&, Storage&>);
-    }
-
-    // invoke(overload{noexcept(true), noexcept(true)}, const&)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t const&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int const&) noexcept(true) { return true; },
-            [](std::in_place_index_t<1>, double const&) noexcept(true) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(raw_visit_noexcept_all<Visitor const&, Storage const&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage const&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage const&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[0 + 1]), Visitor const&, Storage const&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[1 + 1]), Visitor const&, Storage const&>);
-    }
-    // invoke(overload{noexcept(true), noexcept(false)}, const&)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t const&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int const&) noexcept(false) { return true; },
-            [](std::in_place_index_t<1>, double const&) noexcept(false) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(!raw_visit_noexcept_all<Visitor const&, Storage const&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage const&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage const&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[0 + 1]), Visitor const&, Storage const&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[1 + 1]), Visitor const&, Storage const&>);
-    }
-
-    // invoke(overload{noexcept(true), noexcept(true)}, &&)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t&&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int&&) noexcept(true) { return true; },
-            [](std::in_place_index_t<1>, double&&) noexcept(true) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(raw_visit_noexcept_all<Visitor const&, Storage&&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage&&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[0 + 1]), Visitor const&, Storage&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[1 + 1]), Visitor const&, Storage&&>);
-    }
-    // invoke(overload{noexcept(true), noexcept(false)}, &&)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t&&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int&&) noexcept(false) { return true; },
-            [](std::in_place_index_t<1>, double&&) noexcept(false) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(!raw_visit_noexcept_all<Visitor const&, Storage&&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage&&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[0 + 1]), Visitor const&, Storage&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[1 + 1]), Visitor const&, Storage&&>);
-    }
-
-    // invoke(overload{noexcept(true), noexcept(true)}, const&&)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t const&&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int const&&) noexcept(true) { return true; },
-            [](std::in_place_index_t<1>, double const&&) noexcept(true) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(raw_visit_noexcept_all<Visitor const&, Storage const&&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage const&&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage const&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[0 + 1]), Visitor const&, Storage const&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<true, bool, decltype(table[1 + 1]), Visitor const&, Storage const&&>);
-    }
-    // invoke(overload{noexcept(true), noexcept(false)}, const&&)
-    {
-        [[maybe_unused]] auto const vis = iris::overloaded{
-            [](std::in_place_index_t<std::variant_npos>, valueless_t const&&) noexcept { return true; },
-            [](std::in_place_index_t<0>, int const&&) noexcept(false) { return true; },
-            [](std::in_place_index_t<1>, double const&&) noexcept(false) { return true; },
-        };
-        using Visitor = decltype(vis);
-        STATIC_REQUIRE(!raw_visit_noexcept_all<Visitor const&, Storage const&&>);
-
-        constexpr auto const& table = raw_visit_table<Visitor const&, Storage const&&>::table;
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[std::variant_npos + 1]), Visitor const&, Storage const&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[0 + 1]), Visitor const&, Storage const&&>);
-        STATIC_REQUIRE(is_noexcept_invocable_r_v<false, bool, decltype(table[1 + 1]), Visitor const&, Storage const&&>);
-    }
-
-    // NOLINTEND(cppcoreguidelines-rvalue-reference-param-not-moved)
-}
-
-TEST_CASE("flat_index", "[detail]")
-{
-    using iris::detail::flat_index;
-    using std::index_sequence;
-    {
-        STATIC_REQUIRE(flat_index<index_sequence<1>, true>::get(0) == 0);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2>, true>::get(0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2>, true>::get(1) == 1);
-
-        STATIC_REQUIRE(flat_index<index_sequence<1, 1>, true, true>::get(0, 0) == 0);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 1>, true, true>::get(0, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 1>, true, true>::get(1, 0) == 1);
-
-        STATIC_REQUIRE(flat_index<index_sequence<1, 2>, true, true>::get(0, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<1, 2>, true, true>::get(0, 1) == 1);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, true, true>::get(0, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, true, true>::get(0, 1) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, true, true>::get(1, 0) == 2);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, true, true>::get(1, 1) == 3);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, true, true>::get(0, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, true, true>::get(0, 1) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, true, true>::get(0, 2) == 2);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, true, true>::get(1, 0) == 3);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, true, true>::get(1, 1) == 4);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, true, true>::get(1, 2) == 5);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 0, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 0, 1) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 0, 2) == 2);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 0, 3) == 3);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 1, 0) == 4);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 1, 1) == 5);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 1, 2) == 6);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 1, 3) == 7);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 2, 0) == 8);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 2, 1) == 9);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 2, 2) == 10);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(0, 2, 3) == 11);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 0, 0) == 12);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 0, 1) == 13);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 0, 2) == 14);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 0, 3) == 15);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 1, 0) == 16);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 1, 1) == 17);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 1, 2) == 18);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 1, 3) == 19);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 2, 0) == 20);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 2, 1) == 21);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 2, 2) == 22);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3, 4>, true, true, true>::get(1, 2, 3) == 23);
-    }
-    {
-        STATIC_REQUIRE(flat_index<index_sequence<1>, false>::get(-1) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<1>, false>::get( 0) == 1);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2>, false>::get(-1) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2>, false>::get( 0) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2>, false>::get( 1) == 2);
-
-        STATIC_REQUIRE(flat_index<index_sequence<1, 1>, false, true>::get(-1, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<1, 1>, false, true>::get( 0, 0) == 1);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 1>, false, true>::get(-1, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 1>, false, true>::get( 0, 0) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 1>, false, true>::get( 1, 0) == 2);
-
-        STATIC_REQUIRE(flat_index<index_sequence<1, 2>, false, true>::get(-1, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<1, 2>, false, true>::get(-1, 1) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<1, 2>, false, true>::get( 0, 0) == 2);
-        STATIC_REQUIRE(flat_index<index_sequence<1, 2>, false, true>::get( 0, 1) == 3);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, false, true>::get(-1,  0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, false, true>::get(-1,  1) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, false, true>::get( 0,  0) == 2);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, false, true>::get( 0,  1) == 3);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, false, true>::get( 1,  0) == 4);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 2>, false, true>::get( 1,  1) == 5);
-
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get(-1, 0) == 0);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get(-1, 1) == 1);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get(-1, 2) == 2);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get( 0, 0) == 3);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get( 0, 1) == 4);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get( 0, 2) == 5);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get( 1, 0) == 6);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get( 1, 1) == 7);
-        STATIC_REQUIRE(flat_index<index_sequence<2, 3>, false, true>::get( 1, 2) == 8);
-
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get(-1, 0, -1) ==  0);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get(-1, 0,  0) ==  1);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get(-1, 0,  1) ==  2);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get(-1, 1, -1) ==  3);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get(-1, 1,  0) ==  4);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get(-1, 1,  1) ==  5);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 0, 0, -1) ==  6);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 0, 0,  0) ==  7);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 0, 0,  1) ==  8);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 0, 1, -1) ==  9);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 0, 1,  0) == 10);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 0, 1,  1) == 11);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 1, 0, -1) == 12);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 1, 0,  0) == 13);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 1, 0,  1) == 14);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 1, 1, -1) == 15);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 1, 1,  0) == 16);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 1, 1,  1) == 17);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 2, 0, -1) == 18);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 2, 0,  0) == 19);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 2, 0,  1) == 20);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 2, 1, -1) == 21);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 2, 1,  0) == 22);
-        STATIC_REQUIRE(flat_index<index_sequence<3, 2, 2>, false, true, false>::get( 2, 1,  1) == 23);
-    }
-}
-
-namespace {
-
 template<class T>
 struct strong
 {
@@ -550,6 +295,9 @@ struct overload_resolvable<
 
 } // SFINAE_context_ns
 
+template<class Visitor, class... Variants>
+concept visit_accepts = requires { iris::visit(std::declval<Visitor>(), std::declval<Variants>()...); };
+
 } // anonymous
 
 TEST_CASE("visit (Constraints)")
@@ -562,71 +310,12 @@ TEST_CASE("visit (Constraints)")
 
     [[maybe_unused]] constexpr auto different_R_vis = iris::overloaded{
         [](int const&) -> std::string_view { return "variant"; },
-        [](float const&) -> std::string /* different type */ { return "variant"; },
+        [](float const&) -> char const* /* different type */ { return "variant"; },
     };
-    using DifferentRVisitor = decltype(different_R_vis);
 
     STATIC_REQUIRE(std::is_invocable_v<Visitor, int>);
     STATIC_REQUIRE(std::is_invocable_v<Visitor, float>);
     STATIC_REQUIRE(!std::is_invocable_v<Visitor, double>); // ambiguous
-
-    // for `visit(...)`
-    {
-        using IntChecker = iris::detail::visit_check_impl<std::string_view, Visitor, iris::type_list<int>>;
-        using DoubleChecker = iris::detail::visit_check_impl<std::string_view, Visitor, iris::type_list<double>>;
-
-        STATIC_REQUIRE(IntChecker::accepts_all_alternatives);
-        STATIC_REQUIRE(IntChecker::value);
-        STATIC_REQUIRE(!DoubleChecker::accepts_all_alternatives);
-        STATIC_REQUIRE(!DoubleChecker::value);
-
-        {
-            using Check = iris::detail::visit_check<std::string_view, Visitor, iris::rvariant<int, float>&&>;
-            STATIC_REQUIRE(Check::accepts_all_alternatives);
-            STATIC_REQUIRE(Check::same_return_type);
-            STATIC_REQUIRE(Check::value);
-        }
-        {
-            using Check = iris::detail::visit_check<std::string_view, DifferentRVisitor, iris::rvariant<int, float>&&>;
-            STATIC_REQUIRE(Check::accepts_all_alternatives);
-            STATIC_REQUIRE(!Check::same_return_type);
-            STATIC_REQUIRE(!Check::value);
-        }
-        {
-            using Check = iris::detail::visit_check<std::string_view, Visitor, iris::rvariant<int, double>&&>;
-            STATIC_REQUIRE(!Check::accepts_all_alternatives);
-            STATIC_REQUIRE(!Check::value);
-        }
-    }
-    // for `visit<R>(...)`
-    {
-        using IntChecker = iris::detail::visit_R_check_impl<std::string_view, Visitor, iris::type_list<int>>;
-        using DoubleChecker = iris::detail::visit_R_check_impl<std::string_view, Visitor, iris::type_list<double>>;
-
-        STATIC_REQUIRE(IntChecker::accepts_all_alternatives);
-        STATIC_REQUIRE(IntChecker::return_type_convertible_to_R);
-        STATIC_REQUIRE(IntChecker::value);
-        STATIC_REQUIRE(!DoubleChecker::accepts_all_alternatives);
-        STATIC_REQUIRE(!DoubleChecker::value);
-
-        {
-            using Check = iris::detail::visit_R_check<std::string_view, Visitor, iris::rvariant<int, float>&&>;
-            STATIC_REQUIRE(Check::accepts_all_alternatives);
-            STATIC_REQUIRE(Check::return_type_convertible_to_R);
-            STATIC_REQUIRE(Check::value);
-        }
-        {
-            using Check = iris::detail::visit_R_check<std::string, DifferentRVisitor, iris::rvariant<int, float>&&>;
-            STATIC_REQUIRE(Check::accepts_all_alternatives);
-            STATIC_REQUIRE(!Check::return_type_convertible_to_R);
-            STATIC_REQUIRE(!Check::value);
-        }
-        {
-            using Check = iris::detail::visit_R_check<std::string_view, Visitor, iris::rvariant<int, double>&&>;
-            STATIC_REQUIRE(!Check::accepts_all_alternatives);
-            STATIC_REQUIRE(!Check::value);
-        }
-    }
 
     {
         // Asserts the "Constraints:" is implemented correctly
@@ -683,10 +372,9 @@ TEST_CASE("visit (Constraints)")
         //iris::visit<std::string_view>(vis, iris::rvariant<double>{});
     }
 
-    // TODO: add test for this
-    //std::visit(vis, std::variant<double>{}); // no matching overload
-    //iris::visit(vis, iris::rvariant<double>{}); // no matching overload
     // Make sure "no matching overload" is SFINAE-friendly.
+    STATIC_CHECK(visit_accepts<Visitor, iris::rvariant<int>>);
+    STATIC_CHECK(!visit_accepts<Visitor, iris::rvariant<double>>);
 }
 
 TEST_CASE("visit")
@@ -822,6 +510,14 @@ struct UnwrapSensitiveVisitor
     int operator()(T const&) const noexcept(std::is_same_v<T, Node> || std::is_same_v<T, int>) { return 0; }
 };
 
+struct ValueCategorySensitiveVisitor
+{
+    int operator()(int&) const noexcept { return 0; }
+    int operator()(int const&) const { return 1; }
+    int operator()(int&&) const noexcept { return 2; }
+    int operator()(int const&&) const { return 3; }
+};
+
 struct BinaryNothrowVisitor
 {
     template<class T, class U>
@@ -875,6 +571,11 @@ TEST_CASE("visit (noexcept)")
     STATIC_CHECK(noexcept(iris::visit(UnwrapSensitiveVisitor{}, std::declval<RecursiveVariant>())));
     STATIC_CHECK(!noexcept(iris::visit(ThrowingVisitor{}, std::declval<RecursiveVariant&>())));
 
+    STATIC_CHECK(noexcept(iris::visit(ValueCategorySensitiveVisitor{}, std::declval<iris::rvariant<int>&>())));
+    STATIC_CHECK(!noexcept(iris::visit(ValueCategorySensitiveVisitor{}, std::declval<iris::rvariant<int> const&>())));
+    STATIC_CHECK(noexcept(iris::visit(ValueCategorySensitiveVisitor{}, std::declval<iris::rvariant<int>>())));
+    STATIC_CHECK(!noexcept(iris::visit(ValueCategorySensitiveVisitor{}, std::declval<iris::rvariant<int> const>())));
+
     STATIC_CHECK(noexcept(iris::visit<int>(NothrowVisitor{}, std::declval<RecursiveVariant&>())));
     STATIC_CHECK(noexcept(iris::visit<void>(NothrowVisitor{}, std::declval<RecursiveVariant&>())));
     STATIC_CHECK(!noexcept(iris::visit<int>(ThrowingVisitor{}, std::declval<RecursiveVariant&>())));
@@ -904,6 +605,159 @@ TEST_CASE("visit: return type conversion")
     CHECK(iris::visit<long>(ByValueVisitor{}, v) == 42L);
     CHECK(iris::visit<int const&>(ByReferenceVisitor{}, v) == 42);
 }
+
+TEST_CASE("visit: pointer to member")
+{
+    struct A
+    {
+        int value = 1;
+        int get() const noexcept { return value * 10; }
+    };
+    using V = iris::rvariant<A>;
+
+    STATIC_CHECK(std::is_same_v<decltype(iris::visit(&A::value, std::declval<V&>())), int&>);
+    STATIC_CHECK(std::is_same_v<decltype(iris::visit(&A::value, std::declval<V>())), int&&>);
+    STATIC_CHECK(noexcept(iris::visit(&A::get, std::declval<V&>())));
+
+    {
+        V const v{A{}};
+        CHECK(iris::visit(&A::value, v) == 1);
+        CHECK(iris::visit(&A::get, v) == 10);
+        CHECK(iris::visit<long>(&A::get, v) == 10L);
+        CHECK(v.visit(&A::value) == 1);
+        iris::visit<void>(&A::get, v);
+    }
+    {
+        V v{A{}};
+        iris::visit(&A::value, v) = 2;
+        CHECK(iris::get<0>(v).value == 2);
+    }
+}
+
+namespace {
+
+struct IndexVisitor
+{
+    template<class... Ts>
+    static constexpr std::size_t operator()(Ts const&...) noexcept
+    {
+        std::size_t result = 0;
+        ((result = result * 1000 + Ts::index), ...);
+        return result;
+    }
+};
+
+template<class V, std::size_t I, class W, std::size_t... Js>
+constexpr bool is_row_dispatched_correctly(std::index_sequence<Js...>)
+{
+    return (
+        (iris::visit(IndexVisitor{}, V(std::in_place_index<I>), W(std::in_place_index<Js>)) == I * 1000 + Js &&
+        iris::visit<unsigned long long>(IndexVisitor{}, V(std::in_place_index<I>), W(std::in_place_index<Js>)) == I * 1000 + Js) && ...
+    );
+}
+
+template<class V, class W>
+constexpr bool is_dispatched_correctly = []<std::size_t... Is>(std::index_sequence<Is...>) {
+    return (is_row_dispatched_correctly<V, Is, W>(std::make_index_sequence<iris::variant_size_v<W>>{}) && ...);
+}(std::make_index_sequence<iris::variant_size_v<V>>{});
+
+template<class V0, class V1, class V2>
+constexpr bool is_ternary_dispatched_correctly = []<std::size_t... Is>(std::index_sequence<Is...>) {
+    constexpr std::size_t N1 = iris::variant_size_v<V1>;
+    constexpr std::size_t N2 = iris::variant_size_v<V2>;
+    return (
+        (iris::visit(
+            IndexVisitor{},
+            V0(std::in_place_index<Is / (N1 * N2)>),
+            V1(std::in_place_index<Is / N2 % N1>),
+            V2(std::in_place_index<Is % N2>)
+        ) == (Is / (N1 * N2) * 1000 + Is / N2 % N1) * 1000 + Is % N2) && ...
+    );
+}(std::make_index_sequence<iris::variant_size_v<V0> * iris::variant_size_v<V1> * iris::variant_size_v<V2>>{});
+
+} // anonymous
+
+TEST_CASE("visit: every combination, every strategy")
+{
+    CHECK(is_dispatched_correctly<many_V_t<1>, many_V_t<1>>);
+    CHECK(is_dispatched_correctly<many_V_t<2>, many_V_t<4>>);
+    CHECK(is_dispatched_correctly<many_V_t<4>, many_V_t<2>>);
+    CHECK(is_dispatched_correctly<many_V_t<5>, many_V_t<7>>);
+    CHECK(is_dispatched_correctly<many_V_t<9>, many_V_t<11>>);
+    CHECK(is_dispatched_correctly<many_V_t<17>, many_V_t<16>>);
+
+    CHECK(is_dispatched_correctly<never_valueless_V_t<2>, never_valueless_V_t<2>>);
+    CHECK(is_dispatched_correctly<never_valueless_V_t<2>, many_V_t<3>>);
+    CHECK(is_dispatched_correctly<many_V_t<2>, never_valueless_V_t<3>>);
+
+    CHECK(is_ternary_dispatched_correctly<never_valueless_V_t<2>, never_valueless_V_t<3>, never_valueless_V_t<4>>);
+    CHECK(is_ternary_dispatched_correctly<many_V_t<3>, never_valueless_V_t<2>, many_V_t<2>>);
+}
+
+TEST_CASE("visit: more than 256 combinations")
+{
+    {
+        many_V_t<99> const v(std::in_place_index<98>);
+        iris::rvariant<int, MC_Thrower> const w = 42;
+        iris::rvariant<int, MC_Thrower> const valueless = make_valueless<int>();
+
+        int count = 0;
+        auto const vis = [&count](auto const&, auto const&) { return ++count; };
+        iris::visit<void>(vis, v, w);
+        CHECK(count == 1);
+        CHECK_THROWS_AS(iris::visit<void>(vis, v, valueless), std::bad_variant_access);
+        CHECK_THROWS_AS(iris::visit(vis, v, valueless), std::bad_variant_access);
+        CHECK(count == 1);
+    }
+}
+
+namespace {
+
+template<class ExpectedT, class ExpectedU>
+struct ExactArgsVisitor
+{
+    template<class T, class U>
+    static constexpr bool operator()(T&&, U&&) noexcept
+    {
+        return std::is_same_v<T&&, ExpectedT> && std::is_same_v<U&&, ExpectedU>;
+    }
+};
+
+struct RefQualifiedVisitor
+{
+    int operator()(int const&) & { return 1; }
+    int operator()(int const&) const& { return 2; }
+    int operator()(int const&) && { return 3; }
+};
+
+} // anonymous
+
+// NOLINTBEGIN(performance-move-const-arg)
+TEST_CASE("visit: value category")
+{
+    {
+        using V = iris::rvariant<int, double>;
+        V v{1};
+        CHECK(iris::visit(ExactArgsVisitor<int&, int&>{}, v, v));
+        CHECK(iris::visit(ExactArgsVisitor<int const&, int&>{}, std::as_const(v), v));
+        CHECK(iris::visit(ExactArgsVisitor<int&&, int const&>{}, V{1}, std::as_const(v)));
+        CHECK(iris::visit(ExactArgsVisitor<int const&&, int&&>{}, std::move(std::as_const(v)), V{1}));
+    }
+    {
+        using V = not_a_variant_ADL::DerivedVariant<int, double>;
+        V v{1};
+        CHECK(iris::visit(ExactArgsVisitor<int&, int const&>{}, v, std::as_const(v)));
+        CHECK(iris::visit(ExactArgsVisitor<int&&, int const&&>{}, V{1}, std::move(std::as_const(v))));
+    }
+    {
+        iris::rvariant<int> const v{1};
+        RefQualifiedVisitor vis;
+        CHECK(iris::visit(vis, v) == 1);
+        CHECK(iris::visit(std::as_const(vis), v) == 2);
+        CHECK(iris::visit(RefQualifiedVisitor{}, v) == 3);
+    }
+}
+// NOLINTEND(performance-move-const-arg)
 
 TEST_CASE("relops noexcept")
 {

@@ -328,33 +328,58 @@ TEST_CASE("declval_exact", "[type_traits]")
 
 TEST_CASE("invoke_convertible", "[type_traits]")
 {
-    STATIC_CHECK(iris::detail::invoke_convertible<int, void>);
-    STATIC_CHECK(iris::detail::invoke_convertible<int, void const>);
-    STATIC_CHECK(iris::detail::invoke_convertible<void, void>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<void, int>);
+    STATIC_CHECK(iris::invoke_convertible<int, void>);
+    STATIC_CHECK(iris::invoke_convertible<int, void const>);
+    STATIC_CHECK(iris::invoke_convertible<void, void>);
+    STATIC_CHECK(!iris::invoke_convertible<void, int>);
 
-    STATIC_CHECK(iris::detail::invoke_convertible<Incomplete, void>);
-    STATIC_CHECK(iris::detail::invoke_convertible<Poison<int>, void>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<Incomplete, int>);
-
-    STATIC_CHECK(iris::detail::invoke_convertible<NonMovable, NonMovable>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<NonMovable&&, NonMovable>);
+    STATIC_CHECK(iris::invoke_convertible<NonMovable, void>);
+    STATIC_CHECK(!iris::invoke_convertible<Incomplete, void>);
+    STATIC_CHECK(!iris::invoke_convertible<Incomplete, int>);
     // ReSharper disable once CppStaticAssertFailure
-    STATIC_CHECK(!iris::detail::invoke_convertible<NoDtor, NoDtor>);
+    STATIC_CHECK(!iris::invoke_convertible<NoDtor, void>);
 
-    STATIC_CHECK(iris::detail::invoke_convertible<int, long>);
-    STATIC_CHECK(iris::detail::invoke_convertible<int, ThrowingConv>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<int, ExplicitConv>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<int, int*>);
-    STATIC_CHECK(iris::detail::invoke_convertible<void(&)(), void(*)()>);
+    STATIC_CHECK(iris::invoke_convertible<NonMovable, NonMovable>);
+    STATIC_CHECK(!iris::invoke_convertible<NonMovable&&, NonMovable>);
+    // ReSharper disable once CppStaticAssertFailure
+    STATIC_CHECK(!iris::invoke_convertible<NoDtor, NoDtor>);
 
-    STATIC_CHECK(!iris::detail::invoke_convertible<int, int const&>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<int, int&&>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<int&, long const&>);
-    STATIC_CHECK(iris::detail::invoke_convertible<int&, int const&>);
-    STATIC_CHECK(iris::detail::invoke_convertible<int&&, int&&>);
-    STATIC_CHECK(iris::detail::invoke_convertible<int&&, int const&>);
-    STATIC_CHECK(!iris::detail::invoke_convertible<int const&, int&>);
+    STATIC_CHECK(iris::invoke_convertible<int, long>);
+    STATIC_CHECK(iris::invoke_convertible<int, ThrowingConv>);
+    STATIC_CHECK(!iris::invoke_convertible<int, ExplicitConv>);
+    STATIC_CHECK(!iris::invoke_convertible<int, int*>);
+    STATIC_CHECK(iris::invoke_convertible<void(&)(), void(*)()>);
+
+    STATIC_CHECK(!iris::invoke_convertible<int, int const&>);
+    STATIC_CHECK(!iris::invoke_convertible<int, int&&>);
+    STATIC_CHECK(!iris::invoke_convertible<int&, long const&>);
+    STATIC_CHECK(iris::invoke_convertible<int&, int const&>);
+    STATIC_CHECK(iris::invoke_convertible<int&&, int&&>);
+    STATIC_CHECK(iris::invoke_convertible<int&&, int const&>);
+    STATIC_CHECK(!iris::invoke_convertible<int const&, int&>);
+}
+
+TEST_CASE("nothrow_invoke_convertible", "[type_traits]")
+{
+    STATIC_CHECK(iris::nothrow_invoke_convertible<int, void>);
+    STATIC_CHECK(iris::nothrow_invoke_convertible<void, void const>);
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<Incomplete, void>);
+    // ReSharper disable once CppStaticAssertFailure
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<ThrowingDtor, void>);
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<void, int>);
+
+    STATIC_CHECK(iris::nothrow_invoke_convertible<int, long>);
+    STATIC_CHECK(iris::nothrow_invoke_convertible<int, NothrowConv>);
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<int, ThrowingConv>);
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<int, ExplicitConv>);
+
+    STATIC_CHECK(iris::nothrow_invoke_convertible<NonMovable, NonMovable>);
+    STATIC_CHECK(iris::nothrow_invoke_convertible<ThrowingMove, ThrowingMove>);
+    // ReSharper disable once CppStaticAssertFailure
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<ThrowingMove&&, ThrowingMove>);
+
+    STATIC_CHECK(iris::nothrow_invoke_convertible<int&, int const&>);
+    STATIC_CHECK(!iris::nothrow_invoke_convertible<int, int const&>);
 }
 
 TEST_CASE("directly_invocable", "[type_traits]")
@@ -440,9 +465,9 @@ TEST_CASE("directly_invocable_r", "[type_traits]")
     STATIC_CHECK(iris::directly_invocable_r<int const&, int&(*)()>);
     STATIC_CHECK(iris::directly_invocable_r<int&&, int&&(*)()>);
 
-    STATIC_CHECK(iris::directly_invocable_r<void, Incomplete(*)()>);
-    STATIC_CHECK(iris::directly_invocable_r<void, NoDtor(*)()>);
-    STATIC_CHECK(iris::directly_invocable_r<void, Poison<int>(*)()>);
+    STATIC_CHECK(!iris::directly_invocable_r<void, Incomplete(*)()>);
+    // ReSharper disable once CppStaticAssertFailure
+    STATIC_CHECK(!iris::directly_invocable_r<void, NoDtor(*)()>);
     STATIC_CHECK(!iris::directly_invocable_r<int, Incomplete(*)()>);
     // ReSharper disable once CppStaticAssertFailure
     STATIC_CHECK(!iris::directly_invocable_r<NoDtor, NoDtor(*)()>);

@@ -8,6 +8,7 @@
 #include <iris/rvariant/rvariant.hpp>
 
 #include <iris/format_traits.hpp>
+#include <iris/type_traits.hpp>
 
 #include <iris/bits/specialization_of.hpp>
 
@@ -187,12 +188,12 @@ struct std::formatter<iris::detail::variant_format_proxy<VFormat, Variant>, char
                     iris::detail::throw_bad_variant_access();
                 } else {
                     static_assert(
-                        std::is_invocable_v<VFormat, std::in_place_type_t<iris::unwrap_recursive_t<VT>>>,
+                        iris::is_directly_invocable_v<VFormat, std::in_place_type_t<iris::unwrap_recursive_t<VT>>>,
                         "`VFormat` must provide format string for all alternative types."
                     );
                     return std::format_to(
                         ctx.out(),
-                        std::invoke(proxy.v_fmt, std::in_place_type<iris::unwrap_recursive_t<VT>>),
+                        proxy.v_fmt(std::in_place_type<iris::unwrap_recursive_t<VT>>),
                         iris::unwrap_recursive(alt)
                     );
                 }

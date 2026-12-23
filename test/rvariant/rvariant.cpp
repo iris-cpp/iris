@@ -24,10 +24,20 @@
 
 namespace unit_test {
 
-template<class Variant>
-constexpr bool is_never_valueless = ::iris::detail::valueless_bias<Variant>(0) == 0;
+namespace {
 
-TEST_CASE("make_valueless", "[detail]")
+struct NothrowIgnoreVisitor
+{
+    template<class T>
+    static constexpr void operator()(T const&) noexcept {}
+};
+
+} // anonymous
+
+template<class Variant>
+constexpr bool is_never_valueless = noexcept(iris::visit(NothrowIgnoreVisitor{}, std::declval<Variant const&>()));
+
+TEST_CASE("make_valueless")
 {
     iris::rvariant<int, MC_Thrower> valueless = make_valueless<int>(42);
     CHECK(valueless.valueless_by_exception());
@@ -36,7 +46,7 @@ TEST_CASE("make_valueless", "[detail]")
     STATIC_CHECK(!is_never_valueless<decltype(valueless)>);
 }
 
-TEST_CASE("never_valueless", "[detail]")
+TEST_CASE("never_valueless")
 {
     struct BadType
     {
@@ -47,7 +57,6 @@ TEST_CASE("never_valueless", "[detail]")
         BadType& operator=(BadType const&) = default;
         BadType& operator=(BadType&&) = default;
     };
-    STATIC_REQUIRE(!iris::detail::is_never_valueless_v<BadType>);
     STATIC_REQUIRE(!is_never_valueless<iris::rvariant<BadType>>);
 
     // Test many minimal trait combinations for variant to be never_valueless.
@@ -66,7 +75,6 @@ TEST_CASE("never_valueless", "[detail]")
         static_assert( std::is_trivially_move_assignable_v<S>);
         static_assert( std::is_standard_layout_v<S>);
 
-        STATIC_REQUIRE(iris::detail::is_never_valueless_v<S>);
         STATIC_REQUIRE(is_never_valueless<iris::rvariant<S>>);
         STATIC_REQUIRE( std::is_standard_layout_v<iris::rvariant<S>>);
         STATIC_REQUIRE(!is_never_valueless<iris::rvariant<S, BadType>>);
@@ -86,7 +94,6 @@ TEST_CASE("never_valueless", "[detail]")
         static_assert(!std::is_trivially_move_constructible_v<S>);
         static_assert(!std::is_trivially_move_assignable_v<S>);
 
-        STATIC_REQUIRE(iris::detail::is_never_valueless_v<S>);
         STATIC_REQUIRE(is_never_valueless<iris::rvariant<S>>);
         STATIC_REQUIRE(!is_never_valueless<iris::rvariant<S, BadType>>);
     }
@@ -105,58 +112,30 @@ TEST_CASE("never_valueless", "[detail]")
         static_assert( std::is_trivially_move_constructible_v<S>);
         static_assert(!std::is_trivially_move_assignable_v<S>);
 
-        STATIC_REQUIRE(iris::detail::is_never_valueless_v<S>);
         STATIC_REQUIRE(is_never_valueless<iris::rvariant<S>>);
         STATIC_CHECK(!std::is_copy_assignable_v<iris::rvariant<S>>); // wow https://eel.is/c++draft/variant.assign#5
         STATIC_CHECK(!std::is_move_assignable_v<iris::rvariant<S>>);
-        STATIC_CHECK(iris::detail::is_never_valueless_v<iris::rvariant<S>>); // assignment is not required
+        STATIC_CHECK(is_never_valueless<iris::rvariant<iris::rvariant<S>>>); // assignment is not required
         STATIC_REQUIRE(!is_never_valueless<iris::rvariant<S, BadType>>);
     }
 }
 
-TEST_CASE("storage", "[detail]")
+TEST_CASE("triviality and layout")
 {
     // Test cases for this type is VERY important; some compilers misunderstand relevant type traits
     struct NonExistent {};
 
     // NOLINTBEGIN(modernize-use-equals-default)
     {
-        using T = int;
-        using VD = iris::detail::variadic_union<true, T>;
-        STATIC_REQUIRE(std::is_same_v<iris::detail::make_variadic_union_t<T>, VD>);
-        {
-            STATIC_REQUIRE(std::is_nothrow_default_constructible_v<VD>);   // valueless
-
-            STATIC_REQUIRE(std::is_trivially_copy_constructible_v<VD>);
-            STATIC_REQUIRE(std::is_nothrow_copy_constructible_v<VD>);
-
-            STATIC_REQUIRE(std::is_trivially_move_constructible_v<VD>);
-            STATIC_REQUIRE(std::is_nothrow_move_constructible_v<VD>);
-
-            STATIC_REQUIRE(std::is_trivially_copy_assignable_v<VD>);
-            STATIC_REQUIRE(std::is_nothrow_copy_assignable_v<VD>);
-
-            STATIC_REQUIRE(std::is_trivially_move_assignable_v<VD>);
-            STATIC_REQUIRE(std::is_nothrow_move_assignable_v<VD>);
-
-            STATIC_REQUIRE(std::is_trivially_destructible_v<VD>);
-            STATIC_REQUIRE(std::is_nothrow_destructible_v<VD>);
-
-            STATIC_REQUIRE(std::is_trivially_copyable_v<VD>);
-            STATIC_REQUIRE(std::is_standard_layout_v<VD>);
-        }
-
-        using V = iris::rvariant<T>;
-
-        {
-            STATIC_REQUIRE(std::is_trivially_copy_constructible_v<V>);
-            STATIC_REQUIRE(std::is_trivially_move_constructible_v<V>);
-            STATIC_REQUIRE(std::is_trivially_copy_assignable_v<V>);
-            STATIC_REQUIRE(std::is_trivially_move_assignable_v<V>);
-            STATIC_REQUIRE(std::is_trivially_destructible_v<V>);
-            STATIC_REQUIRE(std::is_trivially_copyable_v<V>);
-            STATIC_REQUIRE(std::is_standard_layout_v<V>);
-        }
+        using V = iris::rvariant<int>;
+        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_destructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copyable_v<V>);
+        STATIC_REQUIRE(std::is_standard_layout_v<V>);
     }
 
     {
@@ -167,7 +146,6 @@ TEST_CASE("storage", "[detail]")
             int j;
         };
         static_assert(std::is_standard_layout_v<S>);
-        STATIC_REQUIRE(std::is_standard_layout_v<iris::detail::make_variadic_union_t<S>>);
         STATIC_REQUIRE(std::is_standard_layout_v<iris::rvariant<S>>);
     }
     {
@@ -179,8 +157,6 @@ TEST_CASE("storage", "[detail]")
             [[maybe_unused]] int j{};
         };
         static_assert(!std::is_standard_layout_v<S>);
-        // ReSharper disable once CppStaticAssertFailure
-        STATIC_REQUIRE(!std::is_standard_layout_v<iris::detail::make_variadic_union_t<S>>);
         // ReSharper disable once CppStaticAssertFailure
         STATIC_REQUIRE(!std::is_standard_layout_v<iris::rvariant<S>>);
     }
@@ -257,27 +233,15 @@ TEST_CASE("storage", "[detail]")
             S() = default;
             S(int) {}
         };
-        using VD = iris::detail::variadic_union<true, S>;
-
-        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_copy_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_move_constructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_move_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_copy_assignable_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_move_assignable_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_move_assignable_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_destructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_destructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copyable_v<VD>);
-        STATIC_REQUIRE(std::is_standard_layout_v<VD>);
+        using V = iris::rvariant<S>;
+        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_destructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copyable_v<V>);
+        STATIC_REQUIRE(std::is_standard_layout_v<V>);
     }
     // `int` on the right side
     {
@@ -286,27 +250,15 @@ TEST_CASE("storage", "[detail]")
             S() = default;
             S(int) {}
         };
-        using VD = iris::detail::variadic_union<true, S, int>;
-
-        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_copy_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_move_constructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_move_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_copy_assignable_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_move_assignable_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_move_assignable_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_destructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_destructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copyable_v<VD>);
-        STATIC_REQUIRE(std::is_standard_layout_v<VD>);
+        using V = iris::rvariant<S, int>;
+        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_destructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copyable_v<V>);
+        STATIC_REQUIRE(std::is_standard_layout_v<V>);
     }
     // `int` on the left side
     {
@@ -315,27 +267,15 @@ TEST_CASE("storage", "[detail]")
             S() = default;
             S(int) {}
         };
-        using VD = iris::detail::variadic_union<true, int, S>;
-
-        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_copy_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_move_constructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_move_constructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_copy_assignable_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_move_assignable_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_move_assignable_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_destructible_v<VD>);
-        STATIC_REQUIRE(std::is_nothrow_destructible_v<VD>);
-
-        STATIC_REQUIRE(std::is_trivially_copyable_v<VD>);
-        STATIC_REQUIRE(std::is_standard_layout_v<VD>);
+        using V = iris::rvariant<int, S>;
+        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_constructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copy_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_move_assignable_v<V>);
+        STATIC_REQUIRE(std::is_trivially_destructible_v<V>);
+        STATIC_REQUIRE(std::is_trivially_copyable_v<V>);
+        STATIC_REQUIRE(std::is_standard_layout_v<V>);
     }
     {
         struct S
@@ -347,123 +287,24 @@ TEST_CASE("storage", "[detail]")
             S& operator=(S&&) noexcept { return *this; }
             ~S() noexcept {}
         };
-        using VD = iris::detail::variadic_union<false, S>;
+        using V = iris::rvariant<S>;
+        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<V>);
 
-        STATIC_REQUIRE(std::is_nothrow_default_constructible_v<VD>);
+        STATIC_REQUIRE( std::is_copy_constructible_v<V>);
+        STATIC_REQUIRE(!std::is_trivially_copy_constructible_v<V>);
+        STATIC_REQUIRE( std::is_move_constructible_v<V>);
+        STATIC_REQUIRE(!std::is_trivially_move_constructible_v<V>);
+        STATIC_REQUIRE( std::is_copy_assignable_v<V>);
+        STATIC_REQUIRE(!std::is_trivially_copy_assignable_v<V>);
+        STATIC_REQUIRE( std::is_move_assignable_v<V>);
+        STATIC_REQUIRE(!std::is_trivially_move_assignable_v<V>);
 
-        STATIC_REQUIRE(!std::is_copy_constructible_v<VD>); // requires index access
-        STATIC_REQUIRE(!std::is_move_constructible_v<VD>); // requires index access
-        STATIC_REQUIRE(!std::is_copy_assignable_v<VD>);    // requires index access
-        STATIC_REQUIRE(!std::is_move_assignable_v<VD>);    // requires index access
-
-        STATIC_REQUIRE(!std::is_trivially_destructible_v<VD>);
-        STATIC_REQUIRE(!std::is_trivially_copyable_v<VD>);
-        STATIC_REQUIRE(std::is_standard_layout_v<VD>);
-
-        STATIC_REQUIRE(std::is_nothrow_destructible_v<VD>);
+        STATIC_REQUIRE( std::is_nothrow_destructible_v<V>);
+        STATIC_REQUIRE(!std::is_trivially_destructible_v<V>);
+        STATIC_REQUIRE(!std::is_trivially_copyable_v<V>);
+        STATIC_REQUIRE( std::is_standard_layout_v<V>);
     }
     // NOLINTEND(modernize-use-equals-default)
-}
-
-namespace {
-
-template<class Variant>
-[[nodiscard]] int test_forward_storage(Variant&& v)  // NOLINT(cppcoreguidelines-missing-std-forward)
-{
-    using iris::detail::forward_storage_t;
-    using iris::detail::forward_storage;
-    using iris::detail::as_variant_t;
-    using V = std::remove_cvref_t<Variant>;
-    using ExactV = iris::rvariant<int>;
-    using VU = iris::detail::make_variadic_union_t<int>;
-
-    constexpr bool IsExact = iris::is_ttp_specialization_of_v<V, iris::rvariant>;
-
-    if constexpr (std::is_same_v<Variant&&, V&>) {
-        STATIC_REQUIRE(std::is_same_v<as_variant_t<Variant>, ExactV&>);
-        if constexpr (IsExact) {
-            STATIC_REQUIRE(std::is_same_v<forward_storage_t<Variant>, VU&>);
-            STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<Variant>(v)), VU&>);
-        }
-        STATIC_REQUIRE(std::is_same_v<forward_storage_t<as_variant_t<Variant>>, VU&>);
-        STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<as_variant_t<Variant>>(v)), VU&>);
-        return 0;
-
-    } else if constexpr (std::is_same_v<Variant&&, V const&>) {
-        STATIC_REQUIRE(std::is_same_v<as_variant_t<Variant>, ExactV const&>);
-        if constexpr (IsExact) {
-            STATIC_REQUIRE(std::is_same_v<forward_storage_t<Variant>, VU const&>);
-            STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<Variant>(v)), VU const&>);
-        }
-        STATIC_REQUIRE(std::is_same_v<forward_storage_t<as_variant_t<Variant>>, VU const&>);
-        STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<as_variant_t<Variant>>(v)), VU const&>);
-        return 1;
-
-    } else if constexpr (std::is_same_v<Variant&&, V&&>) {
-        STATIC_REQUIRE(std::is_same_v<as_variant_t<Variant>, ExactV&&>);
-        if constexpr (IsExact) {
-            STATIC_REQUIRE(std::is_same_v<forward_storage_t<Variant>, VU&&>);
-            STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<Variant>(v)), VU&&>);
-        }
-        STATIC_REQUIRE(std::is_same_v<forward_storage_t<as_variant_t<Variant>>, VU&&>);
-        STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<as_variant_t<Variant>>(v)), VU&&>);
-        return 2;
-
-    } else if constexpr (std::is_same_v<Variant&&, V const&&>) {
-        STATIC_REQUIRE(std::is_same_v<as_variant_t<Variant>, ExactV const&&>);
-        if constexpr (IsExact) {
-            STATIC_REQUIRE(std::is_same_v<forward_storage_t<Variant>, VU const&&>);
-            STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<Variant>(v)), VU const&&>);
-        }
-        STATIC_REQUIRE(std::is_same_v<forward_storage_t<as_variant_t<Variant>>, VU const&&>);
-        STATIC_REQUIRE(std::is_same_v<decltype(forward_storage<as_variant_t<Variant>>(v)), VU const&&>);
-        return 3;
-
-    } else {
-        static_assert(false);
-        return -1;
-    }
-}
-
-template<class... Ts>
-struct DerivedVariant : iris::rvariant<Ts...>
-{
-    using DerivedVariant::rvariant::rvariant;
-};
-
-} // anonymous
-
-TEST_CASE("forward_storage", "[detail]")
-{
-    // NOLINTBEGIN(performance-move-const-arg)
-    {
-        iris::rvariant<int> v;
-        CHECK(test_forward_storage(v) == 0);
-        CHECK(test_forward_storage(std::as_const(v)) == 1);
-        CHECK(test_forward_storage(std::move(std::as_const(v))) == 3);
-        CHECK(test_forward_storage(std::move(v)) == 2);
-    }
-    {
-        DerivedVariant<int> v;
-        CHECK(test_forward_storage(v) == 0);
-        CHECK(test_forward_storage(std::as_const(v)) == 1);
-        CHECK(test_forward_storage(std::move(std::as_const(v))) == 3);
-        CHECK(test_forward_storage(std::move(v)) == 2);
-    }
-    // NOLINTEND(performance-move-const-arg)
-}
-
-TEST_CASE("variant_index_t", "[detail]")
-{
-    // NOLINTBEGIN(modernize-use-integer-sign-comparison)
-    STATIC_REQUIRE(static_cast<std::size_t>(static_cast<iris::detail::variant_index_t<126>>(-1)) == std::variant_npos);
-    STATIC_REQUIRE(static_cast<std::size_t>(static_cast<iris::detail::variant_index_t<127>>(-1)) == std::variant_npos);
-    STATIC_REQUIRE(static_cast<std::size_t>(static_cast<iris::detail::variant_index_t<128>>(-1)) == std::variant_npos);
-    // NOLINTEND(modernize-use-integer-sign-comparison)
-
-    STATIC_REQUIRE(iris::detail::valueless_bias<false>(static_cast<iris::detail::variant_index_t<126>>(125)) == 126);
-    STATIC_REQUIRE(iris::detail::valueless_bias<false>(static_cast<iris::detail::variant_index_t<127>>(126)) == 127);
-    STATIC_REQUIRE(iris::detail::valueless_bias<false>(static_cast<iris::detail::variant_index_t<128>>(127)) == 128);
 }
 
 // --------------------------------------------
@@ -1166,7 +1007,7 @@ TEST_CASE("generic assignment")
             NoMove& operator=(NoMove&&) = default;
         };
         STATIC_CHECK(!std::is_move_constructible_v<NoMove>);
-        STATIC_CHECK(iris::detail::is_never_valueless_v<NoMove>);
+        STATIC_CHECK(is_never_valueless<iris::rvariant<NoMove>>);
         {
             // nothing needs to be destroyed
             iris::rvariant<std::monostate, NoMove> a;
@@ -1329,9 +1170,8 @@ TEST_CASE("emplace")
 
     struct BigType : Thrower_base
     {
-        std::byte dummy[iris::detail::never_valueless_trivial_size_limit + 1]{};
+        std::byte dummy[1024]{};
     };
-    STATIC_REQUIRE(!iris::detail::is_never_valueless_v<BigType>);
 
     // non type-changing
     STATIC_REQUIRE(!is_never_valueless<iris::rvariant<BigType>>);
@@ -1455,7 +1295,6 @@ TEST_CASE("emplace")
     };
     STATIC_CHECK(std::is_trivially_copy_constructible_v<TCC_MC_Thrower>);
     STATIC_CHECK(!std::is_nothrow_move_constructible_v<TCC_MC_Thrower>);
-    STATIC_CHECK(!iris::detail::is_never_valueless_v<TCC_MC_Thrower>);
     STATIC_CHECK(!is_never_valueless<iris::rvariant<int, TCC_MC_Thrower>>);
     {
         iris::rvariant<int, TCC_MC_Thrower> a;
@@ -1512,7 +1351,6 @@ TEST_CASE("emplace")
         };
         STATIC_CHECK(!std::is_copy_assignable_v<ConstMember>);
         STATIC_CHECK(!std::is_move_assignable_v<ConstMember>);
-        STATIC_CHECK(iris::detail::is_never_valueless_v<ConstMember>);
         STATIC_CHECK(is_never_valueless<iris::rvariant<int, ConstMember>>);
 
         iris::rvariant<int, ConstMember> a(std::in_place_index<1>, 1);
@@ -1524,7 +1362,6 @@ TEST_CASE("emplace")
         CHECK(iris::get<1>(a).value == 2);
     }
 
-    STATIC_REQUIRE(iris::detail::is_never_valueless_v<iris::recursive_wrapper<int>>);
     STATIC_REQUIRE(is_never_valueless<iris::rvariant<iris::recursive_wrapper<int>>>);
 
     // ReSharper restore CppStaticAssertFailure
@@ -1889,18 +1726,6 @@ TEST_CASE("unwrap_recursive") // not [recursive]
 
 TEST_CASE("maybe_wrapped") // not [recursive]
 {
-    STATIC_REQUIRE(std::same_as<iris::detail::select_maybe_wrapped_t<int, int>, int>);
-    STATIC_REQUIRE(iris::detail::select_maybe_wrapped_index<int, int> == 0);
-
-    STATIC_REQUIRE(std::same_as<iris::detail::select_maybe_wrapped_t<int, double, int>, int>);
-    STATIC_REQUIRE(iris::detail::select_maybe_wrapped_index<int, double, int> == 1);
-
-    STATIC_REQUIRE(std::same_as<iris::detail::select_maybe_wrapped_t<int, iris::recursive_wrapper<int>>, iris::recursive_wrapper<int>>);
-    STATIC_REQUIRE(iris::detail::select_maybe_wrapped_index<int, iris::recursive_wrapper<int>> == 0);
-
-    STATIC_REQUIRE(std::same_as<iris::detail::select_maybe_wrapped_t<int, double, iris::recursive_wrapper<int>>, iris::recursive_wrapper<int>>);
-    STATIC_REQUIRE(iris::detail::select_maybe_wrapped_index<int, double, iris::recursive_wrapper<int>> == 1);
-
     {
         iris::rvariant<double, int> v{std::in_place_type<int>, 42};
         CHECK(v.index() == 1);
@@ -2130,23 +1955,17 @@ TEST_CASE("rvariant.hash", "[wrapper]")
 
 // --------------------------------------------
 
-TEST_CASE("pack_union", "[pack][detail]")
-{
-    using iris::detail::pack_union_t;
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, int, float>, iris::rvariant<int, float>>);
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, iris::rvariant<int>, float>, iris::rvariant<int, float>>);
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, int, iris::rvariant<float>>, iris::rvariant<int, float>>);
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, iris::rvariant<int>, iris::rvariant<float>>, iris::rvariant<int, float>>);
-
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, int, int>, iris::rvariant<int>>);
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, iris::rvariant<int, float>, iris::rvariant<int, double>>, iris::rvariant<int, float, double>>);
-    STATIC_REQUIRE(std::is_same_v<pack_union_t<iris::rvariant, iris::rvariant<float, int>, iris::rvariant<int, double>>, iris::rvariant<float, int, double>>);
-}
-
 TEST_CASE("compact_alternative", "[pack]")
 {
-    STATIC_REQUIRE(std::is_same_v<iris::compact_alternative_t<iris::rvariant, int, float>, iris::rvariant<int, float>>);
-    STATIC_REQUIRE(std::is_same_v<iris::compact_alternative_t<iris::rvariant, int, int>, int>);
+    using iris::compact_alternative_t;
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, int, float>, iris::rvariant<int, float>>);
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, iris::rvariant<int>, float>, iris::rvariant<int, float>>);
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, int, iris::rvariant<float>>, iris::rvariant<int, float>>);
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, iris::rvariant<int>, iris::rvariant<float>>, iris::rvariant<int, float>>);
+
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, int, int>, int>);
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, iris::rvariant<int, float>, iris::rvariant<int, double>>, iris::rvariant<int, float, double>>);
+    STATIC_REQUIRE(std::is_same_v<compact_alternative_t<iris::rvariant, iris::rvariant<float, int>, iris::rvariant<int, double>>, iris::rvariant<float, int, double>>);
 }
 
 }  // unit_test

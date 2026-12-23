@@ -16,8 +16,8 @@
 #include <iris/container/access.hpp>
 #include <iris/requirements.hpp>
 #include <iris/type_traits.hpp>
+#include <iris/functional.hpp>
 
-#include <functional>
 #include <algorithm>
 #include <vector>
 #include <ranges>
@@ -545,11 +545,11 @@ public:
     template<class Pred>
         requires std::predicate<Pred&, T const&>
     [[nodiscard]] constexpr const_iterator find_run_if(const_iterator from, Pred&& pred) const
-        noexcept(std::is_nothrow_invocable_v<Pred&, T const&>)
+        noexcept(noexcept(iris::invoke(pred, std::declval<T const&>())))
     {
         auto const last = this->end();
         for (; from != last; from.advance_run()) {
-            if (std::invoke(pred, from.run_value())) {
+            if (iris::invoke(pred, from.run_value())) {
                 return from;
             }
         }
@@ -559,11 +559,11 @@ public:
     template<class Pred>
         requires std::predicate<Pred&, T const&>
     [[nodiscard]] constexpr const_iterator find_run_if_not(const_iterator from, Pred&& pred) const
-        noexcept(std::is_nothrow_invocable_v<Pred&, T const&>)
+        noexcept(noexcept(iris::invoke(pred, std::declval<T const&>())))
     {
         auto const last = this->end();
         for (; from != last; from.advance_run()) {
-            if (!std::invoke(pred, from.run_value())) {
+            if (!iris::invoke(pred, from.run_value())) {
                 return from;
             }
         }

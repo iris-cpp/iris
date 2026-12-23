@@ -191,7 +191,7 @@ TEST_CASE("is_valid")
     }
     {
         std::u8string const utf8_with_surrogates_u8(reinterpret_cast<char8_t const*>(utf8_with_surrogates));
-        CHECK(unicode::is_valid(utf8_with_surrogates));
+        CHECK(unicode::is_valid(utf8_with_surrogates_u8));
     }
 
     {
