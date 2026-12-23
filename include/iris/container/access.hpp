@@ -553,7 +553,7 @@ struct erase_back_fn
 struct clear_fn
 {
     template<class ContainerT>
-        requires requires(ContainerT& cont) { cont.clear(); }
+        requires (!std::is_const_v<ContainerT>) && has_clear<ContainerT>
     static constexpr void operator()(ContainerT& cont) noexcept(noexcept(cont.clear()))
     {
         cont.clear();
@@ -816,7 +816,10 @@ struct transfer_from_fn
                 // does not compile on libstdc++, which dispatches on `input_iterator_tag`
                 auto existing = std::move(dst).extract();
                 auto merged = std::move(dst).extract(); // empty, with the allocators of the destination
-                if constexpr (requires { merged.keys.reserve(0); merged.values.reserve(0); }) {
+                if constexpr (
+                    has_reserve<decltype(merged.keys), std::ranges::range_size_t<decltype(merged.keys)>> &&
+                    has_reserve<decltype(merged.values), std::ranges::range_size_t<decltype(merged.values)>>
+                ) {
                     auto const size = std::ranges::size(existing.keys) + std::ranges::size(extracted.keys);
                     merged.keys.reserve(size);
                     merged.values.reserve(size);

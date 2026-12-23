@@ -100,6 +100,41 @@ concept has_max_size = requires(std::remove_cvref_t<ContainerT> const& cont) {
     cont.max_size();
 };
 
+template<class ContainerT>
+concept has_clear = requires(std::remove_cvref_t<ContainerT>& cont) {
+    cont.clear();
+};
+
+template<class ContainerT>
+concept has_flip = requires(std::remove_cvref_t<ContainerT>& cont) {
+    cont.flip();
+};
+
+template<class ContainerT, class... Args>
+concept has_try_emplace_back = requires(std::remove_cvref_t<ContainerT>& cont, Args&&... args) {
+    cont.try_emplace_back(std::forward<Args>(args)...);
+};
+
+template<class ContainerT, class ValueT>
+concept has_try_push_back = requires(std::remove_cvref_t<ContainerT>& cont, ValueT&& value) {
+    cont.try_push_back(std::forward<ValueT>(value));
+};
+
+template<class ContainerT, class R>
+concept has_try_append_range = requires(std::remove_cvref_t<ContainerT>& cont, R&& r) {
+    cont.try_append_range(std::forward<R>(r));
+};
+
+template<class ContainerT, class... Args>
+concept has_unchecked_emplace_back = requires(std::remove_cvref_t<ContainerT>& cont, Args&&... args) {
+    cont.unchecked_emplace_back(std::forward<Args>(args)...);
+};
+
+template<class ContainerT, class ValueT>
+concept has_unchecked_push_back = requires(std::remove_cvref_t<ContainerT>& cont, ValueT&& value) {
+    cont.unchecked_push_back(std::forward<ValueT>(value));
+};
+
 } // iris::container
 
 #endif

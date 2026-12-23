@@ -72,6 +72,7 @@ template<class T> concept serializable_scalar   = marshal::serializable_scalar<T
 template<class T> concept serializable_map      = marshal::serializable_map<T, format>;
 template<class T> concept serializable_array    = marshal::serializable_array<T, format>;
 template<class T> concept serializable_tuple    = marshal::serializable_tuple<T, format>;
+template<class T> concept serializable_wrapper  = marshal::serializable_wrapper<T, format>;
 template<class T> concept serializable          = marshal::serializable<T, format>;
 
 template<class T> concept deserializable_proxy    = marshal::deserializable_proxy<T, format>;
@@ -81,6 +82,7 @@ template<class T> concept deserializable_scalar   = marshal::deserializable_scal
 template<class T> concept deserializable_map      = marshal::deserializable_map<T, format>;
 template<class T> concept deserializable_array    = marshal::deserializable_array<T, format>;
 template<class T> concept deserializable_tuple    = marshal::deserializable_tuple<T, format>;
+template<class T> concept deserializable_wrapper  = marshal::deserializable_wrapper<T, format>;
 template<class T> concept deserializable          = marshal::deserializable<T, format>;
 
 class dom_writer
@@ -171,10 +173,19 @@ public:
             value = node_->get<bool>();
 
         } else if constexpr (std::is_integral_v<T>) {
-            if (!node_->is_number_integer() && !node_->is_number_unsigned()) return false;
-            auto const wide = node_->get<std::int64_t>();
-            if (!std::in_range<T>(wide)) return false;
-            value = static_cast<T>(wide);
+            if (node_->is_number_unsigned()) {
+                auto const wide = node_->get<std::uint64_t>();
+                if (!std::in_range<T>(wide)) return false;
+                value = static_cast<T>(wide);
+
+            } else if (node_->is_number_integer()) {
+                auto const wide = node_->get<std::int64_t>();
+                if (!std::in_range<T>(wide)) return false;
+                value = static_cast<T>(wide);
+
+            } else {
+                return false;
+            }
 
         } else if constexpr (std::is_floating_point_v<T>) {
             if (!node_->is_number()) return false;

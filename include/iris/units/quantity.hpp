@@ -168,7 +168,7 @@ public:
 
     template<class Self>
         requires std::integral<detail::value_type_t<Self>>
-    constexpr Self
+    [[nodiscard]] constexpr Self
     operator++(this Self& self, int) noexcept
     {
         return Self{self.value++};
@@ -185,7 +185,7 @@ public:
 
     template<class Self>
         requires std::integral<detail::value_type_t<Self>>
-    constexpr Self
+    [[nodiscard]] constexpr Self
     operator--(this Self& self, int) noexcept
     {
         return Self{self.value--};

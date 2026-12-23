@@ -7,6 +7,7 @@
 
 #include <iris/format_traits.hpp>
 #include <iris/string.hpp>
+#include <iris/type_traits.hpp>
 
 #include <algorithm>
 #include <string_view>
@@ -19,12 +20,68 @@
 #include <utility>
 #include <stdexcept>
 
+#include <cstddef> // IWYU pragma: keep
+
 namespace iris {
 
-template<std::integral T>
+namespace detail {
+
+template<class T>
+concept interval_bound =
+    iris::numeric_integral<T> ||
+    (
+        !std::integral<T> &&
+        !std::input_or_output_iterator<T> &&
+        std::regular<T> &&
+        std::three_way_comparable<T, std::strong_ordering> &&
+        requires(T const& a, T const& b) {
+            { b - a } -> iris::numeric_integral;
+        }
+    );
+
+template<class T, class U>
+concept interval_bound_comparable_with =
+    std::same_as<T, U> ||
+    (iris::numeric_integral<T> && iris::numeric_integral<U>);
+
+template<class R, class T>
+concept interval_viewable_by =
+    iris::numeric_integral<T> ||
+    requires(R const& r, T const& index) {
+        { r[index] } -> std::same_as<std::ranges::range_reference_t<R const>>;
+        static_cast<std::size_t>(index);
+    };
+
+template<class T, class U>
+[[nodiscard]] constexpr bool interval_bound_less(T const& a, U const& b) noexcept
+{
+    if constexpr (std::same_as<T, U>) {
+        return a < b;
+    } else {
+        return std::cmp_less(a, b);
+    }
+}
+
+template<class T, class U>
+[[nodiscard]] constexpr bool interval_bound_equal(T const& a, U const& b) noexcept
+{
+    if constexpr (std::same_as<T, U>) {
+        return a == b;
+    } else {
+        return std::cmp_equal(a, b);
+    }
+}
+
+} // detail
+
+template<class T>
 struct interval
 {
+    static_assert(detail::interval_bound<T>);
+
     using value_type = T;
+    using difference_type = std::ptrdiff_t;
+
     T lower, upper;
 
     constexpr interval() noexcept
@@ -46,9 +103,15 @@ struct interval
     // Returns the length of the bounds.
     // Note: Always returns `0` for any ∅ positioned at any offset,
     //       including the ones with malformed bounds.
-    [[nodiscard]] constexpr value_type length() const noexcept
+    [[nodiscard]] constexpr difference_type length() const noexcept
     {
-        return empty() ? value_type{0} : static_cast<value_type>(upper - lower);
+        if (empty()) return 0;
+
+        if constexpr (iris::signed_numeric_integral<T>) {
+            return static_cast<difference_type>(upper) - static_cast<difference_type>(lower);
+        } else {
+            return static_cast<difference_type>(upper - lower);
+        }
     }
 
     // Returns `true` if bounds are not flipped.
@@ -61,52 +124,68 @@ struct interval
     // Returns `true` if `other` shares any point with `*this`.
     // Note 1: intersects(∅) always returns `false`.
     // Note 2: Adjacent-only contact is touches(); for intersects-or-touches use connected().
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool intersects(interval<U> const other) const noexcept
     {
-        return (lower < other.upper && other.lower < upper) && !empty() && !other.empty();
+        return
+            detail::interval_bound_less(lower, other.upper) &&
+            detail::interval_bound_less(other.lower, upper) &&
+            !empty() && !other.empty();
     }
 
     // !intersects
     // Note: disjoint(∅) always returns `true`.
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool disjoint(interval<U> const other) const noexcept
     {
-        return (upper <= other.lower || other.upper <= lower) || empty() || other.empty();
+        return !this->intersects(other);
     }
 
     // Closures meet but the sets share no point.
     // Note: touches(∅) always returns `false`.
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool touches(interval<U> const other) const noexcept
     {
-        return (upper == other.lower || other.upper == lower) && !empty() && !other.empty();
+        return
+            (detail::interval_bound_equal(upper, other.lower) || detail::interval_bound_equal(other.upper, lower)) &&
+            !empty() && !other.empty();
     }
 
     // intersects || touches
     // Note: connected(∅) always returns `false`.
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool connected(interval<U> const other) const noexcept
     {
-        return (lower <= other.upper && other.lower <= upper) && !empty() && !other.empty();
+        return
+            !detail::interval_bound_less(other.upper, lower) &&
+            !detail::interval_bound_less(upper, other.lower) &&
+            !empty() && !other.empty();
     }
 
     // Returns `true` if every point of `other` is a point of `*this`.
     // Note: covers(∅) always returns `true`.
     // See also: `encloses(other)`.
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool covers(interval<U> const other) const noexcept
     {
-        return (lower <= other.lower && other.upper <= upper) || other.empty();
+        return this->encloses(other) || other.empty();
     }
 
     // Returns `true` if `other`'s bounds lie within [lower, upper].
     // For nonempty `other`: identical to `covers(other)`.
     // For empty `other`: position-respecting (treats it like a 0-length "text caret".)
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool encloses(interval<U> const other) const noexcept
     {
-        return lower <= other.lower && other.upper <= upper;
+        return
+            !detail::interval_bound_less(other.lower, lower) &&
+            !detail::interval_bound_less(upper, other.upper);
     }
 
     // Returns `true` if p ∈ [lower, upper).
@@ -117,14 +196,16 @@ struct interval
 
     // Returns `is_proper() && interval{0, r.size()}.encloses(*this)`.
     template<std::ranges::sized_range R>
+        requires detail::interval_viewable_by<R, T>
     [[nodiscard]] constexpr bool within(R const& r) const
         noexcept(noexcept(std::ranges::size(r)))
     {
-        return is_proper() && 0 <= lower && static_cast<std::ranges::range_size_t<R>>(upper) <= std::ranges::size(r);
+        return is_proper() && T{} <= lower && static_cast<std::size_t>(upper) <= static_cast<std::size_t>(std::ranges::size(r));
     }
 
     // Returns `is_proper() && interval{0, N - 1}.encloses(*this)`.
     template<CharLike CharT, std::size_t N>
+        requires iris::numeric_integral<T>
     [[nodiscard]] constexpr bool within(CharT const (&)[N]) const noexcept
     {
         static_assert(N >= 1);
@@ -134,23 +215,30 @@ struct interval
     // Returns `true` if both intervals have exactly same bounds.
     // Note: All empty intervals denote ∅ and are mutually equal regardless of
     //       bounds. Differs from `operator==`, which compares data representations.
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr bool equals(interval<U> const other) const noexcept
     {
-        return (lower == other.lower && upper == other.upper) || (empty() && other.empty());
+        return
+            (detail::interval_bound_equal(lower, other.lower) && detail::interval_bound_equal(upper, other.upper)) ||
+            (empty() && other.empty());
     }
 
     // -------------------------------------------
 
     // A ∩ B. Result is canonical empty [0,0) when the sets share no point.
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr interval intersection(interval<U> const other) const noexcept
     {
-        auto const lo = std::max<value_type>(lower, static_cast<value_type>(other.lower));
-        auto const hi = std::min<value_type>(upper, static_cast<value_type>(other.upper));
-        return lo < hi ? interval{lo, hi} : interval{};
+        if (!this->intersects(other)) return {};
+        return {
+            detail::interval_bound_less(lower, other.lower) ? static_cast<T>(other.lower) : lower,
+            detail::interval_bound_less(other.upper, upper) ? static_cast<T>(other.upper) : upper
+        };
     }
-    template<std::integral U = T>
+    template<class U = T>
+        requires detail::interval_bound_comparable_with<T, U>
     [[nodiscard]] constexpr interval operator&(interval<U> const other) const noexcept
     {
         return intersection(other);
@@ -163,14 +251,15 @@ struct interval
     constexpr void as_subview_of(R const&&) const = delete;
 
     template<std::ranges::forward_range R>
+        requires detail::interval_viewable_by<R, T>
     [[nodiscard]] constexpr auto as_subview_of(R const& r) const
     {
-        if (!is_proper() || lower < 0) {
+        if (!is_proper() || lower < T{}) {
             throw std::domain_error(std::format("interval [{},{}) cannot form a subview; requires 0 <= lower <= upper", lower, upper));
         }
         if constexpr (std::ranges::sized_range<R>) {
-            auto const size = std::ranges::size(r);
-            if (static_cast<std::ranges::range_size_t<R>>(upper) > size) {
+            auto const size = static_cast<std::size_t>(std::ranges::size(r));
+            if (static_cast<std::size_t>(upper) > size) {
                 throw std::out_of_range(std::format("interval [{},{}) cannot form a subview; requires 0 <= lower <= upper <= {}", lower, upper, size));
             }
         }
@@ -186,13 +275,16 @@ struct interval
             );
 
         } else {
-            auto const n = static_cast<std::ranges::range_difference_t<R>>(length());
-            auto const first = std::ranges::next(std::ranges::begin(r), lower, std::ranges::end(r));
+            using range_difference_type = std::ranges::range_difference_t<R>;
+            auto const offset = static_cast<range_difference_type>(static_cast<std::size_t>(lower));
+            auto const n = static_cast<range_difference_type>(length());
+            auto const first = std::ranges::next(std::ranges::begin(r), offset, std::ranges::end(r));
             return std::ranges::subrange(first, std::ranges::next(first, n, std::ranges::end(r)));
         }
     }
 
     template<CharLike CharT, std::size_t N>
+        requires iris::numeric_integral<T>
     [[nodiscard]] constexpr auto as_subview_of(CharT const (&r)[N]) const
     {
         static_assert(N >= 1);

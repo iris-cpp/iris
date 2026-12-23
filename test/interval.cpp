@@ -3,6 +3,8 @@
 #include "iris_test.hpp"
 
 #include <iris/interval.hpp>
+#include <iris/strong_index.hpp>
+#include <iris/typed_index_vector.hpp>
 
 #include <string>
 #include <string_view>
@@ -10,9 +12,12 @@
 #include <algorithm>
 #include <vector>
 #include <format>
+#include <limits>
 #include <utility>
 #include <concepts>
 #include <type_traits>
+
+#include <cstdint>
 
 using namespace std::string_literals;
 using namespace std::string_view_literals;
@@ -548,6 +553,99 @@ TEST_CASE("interval: intersection")
     STATIC_CHECK(interval(-5, 2).intersection({2, 2}) == interval{0, 0});
     STATIC_CHECK(interval(-5, 2).intersection({3, 3}) == interval{0, 0});
     STATIC_CHECK(interval(-5, 2).intersection({4, 4}) == interval{0, 0});
+}
+
+TEST_CASE("interval: length exceeding the range of the bound type")
+{
+    STATIC_CHECK(interval<std::int32_t>{std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max()}.length() == 0xFFFFFFFFll);
+    STATIC_CHECK(interval<std::uint32_t>{0, 3'000'000'000u}.length() == 3'000'000'000ll);
+}
+
+TEST_CASE("interval: mixed integer types")
+{
+    STATIC_CHECK(interval<int>{-1, 2}.intersects(interval<unsigned>{0, 3}));
+    STATIC_CHECK(interval<unsigned>{0, 3}.intersects(interval<int>{-1, 2}));
+    STATIC_CHECK(interval<unsigned>{0, 3}.disjoint(interval<int>{-3, -1}));
+    STATIC_CHECK(interval<unsigned>{0, 3}.touches(interval<int>{-3, 0}));
+    STATIC_CHECK(interval<unsigned>{0, 3}.connected(interval<int>{-3, 0}));
+    STATIC_CHECK(interval<int>{-1, 5}.covers(interval<unsigned>{0, 3}));
+    STATIC_CHECK(!interval<unsigned>{0, 5}.covers(interval<int>{-1, 3}));
+    STATIC_CHECK(!interval<unsigned>{0, 0xFFFFFFFFu}.equals(interval<int>{0, -1}));
+
+    STATIC_CHECK(interval<unsigned>{0, 5}.intersection(interval<int>{-1, 3}) == interval<unsigned>{0, 3});
+    STATIC_CHECK(interval<unsigned>{0, 5}.intersection(interval<int>{-3, -1}) == interval<unsigned>{});
+    STATIC_CHECK(interval<std::uint8_t>{1, 5}.intersection(interval<int>{3, 260}) == interval<std::uint8_t>{3, 5});
+}
+
+struct ElementIndex : iris::strong_index<ElementIndex, std::uint32_t>
+{
+    using strong_index::strong_index;
+};
+
+struct OtherIndex : iris::strong_index<OtherIndex, std::uint32_t>
+{
+    using strong_index::strong_index;
+};
+
+template<class IntervalT, class OtherT>
+concept intersects_callable_with = requires(IntervalT const iv, OtherT const other) { iv.intersects(other); };
+
+template<class IntervalT, class R>
+concept within_callable_with = requires(IntervalT const iv, R const& r) { iv.within(r); };
+
+template<class IntervalT, class R>
+concept as_subview_of_callable_with = requires(IntervalT const iv, R const& r) { iv.as_subview_of(r); };
+
+TEST_CASE("interval: strong_index type safety")
+{
+    using IV = interval<ElementIndex>;
+    using ElementVector = iris::typed_index_vector<ElementIndex, int>;
+    using OtherVector = iris::typed_index_vector<OtherIndex, int>;
+
+    STATIC_CHECK(intersects_callable_with<IV, IV>);
+    STATIC_CHECK(!intersects_callable_with<IV, interval<OtherIndex>>);
+    STATIC_CHECK(!intersects_callable_with<IV, interval<int>>);
+    STATIC_CHECK(!intersects_callable_with<interval<int>, IV>);
+
+    STATIC_CHECK(within_callable_with<IV, ElementVector>);
+    STATIC_CHECK(!within_callable_with<IV, OtherVector>);
+    STATIC_CHECK(!within_callable_with<IV, std::vector<int>>);
+    STATIC_CHECK(!within_callable_with<IV, std::string>);
+
+    STATIC_CHECK(as_subview_of_callable_with<IV, ElementVector>);
+    STATIC_CHECK(!as_subview_of_callable_with<IV, OtherVector>);
+    STATIC_CHECK(!as_subview_of_callable_with<IV, std::vector<int>>);
+    STATIC_CHECK(!as_subview_of_callable_with<IV, std::string>);
+}
+
+TEST_CASE("interval: strong_index")
+{
+    using IV = interval<ElementIndex>;
+
+    {
+        constexpr IV iv{ElementIndex{2}, ElementIndex{5}};
+        STATIC_CHECK(iv.length() == 3);
+        STATIC_CHECK(iv.lower + iv.length() == iv.upper);
+        STATIC_CHECK(iv.contains(ElementIndex{4}));
+        STATIC_CHECK(!iv.contains(ElementIndex{5}));
+        STATIC_CHECK(iv.touches({ElementIndex{5}, ElementIndex{7}}));
+        STATIC_CHECK(iv.intersection({ElementIndex{3}, ElementIndex{9}}) == IV{ElementIndex{3}, ElementIndex{5}});
+        STATIC_CHECK(iv.intersection({ElementIndex{6}, ElementIndex{9}}) == IV{});
+        CHECK(std::format("{}", iv) == "[2,5)"sv);
+    }
+    {
+        constexpr IV malformed{ElementIndex{5}, ElementIndex{2}};
+        STATIC_CHECK(malformed.empty());
+        STATIC_CHECK(malformed.length() == 0);
+    }
+    {
+        iris::typed_index_vector<ElementIndex, int> const vec{10, 11, 12, 13};
+        CHECK(IV{ElementIndex{1}, ElementIndex{4}}.within(vec));
+        CHECK(!IV{ElementIndex{1}, ElementIndex{5}}.within(vec));
+        CHECK(std::ranges::equal(IV{ElementIndex{1}, ElementIndex{3}}.as_subview_of(vec), std::array{11, 12}));
+        CHECK_THROWS_AS((IV{ElementIndex{3}, ElementIndex{1}}.as_subview_of(vec)), std::domain_error);
+        CHECK_THROWS_AS((IV{ElementIndex{1}, ElementIndex{5}}.as_subview_of(vec)), std::out_of_range);
+    }
 }
 
 TEST_CASE("interval: subview")

@@ -147,11 +147,11 @@ public:
     }
 
     // Total number of covered offsets (sum of lengths)
-    constexpr offset_type coverage() const noexcept
+    constexpr difference_type coverage() const noexcept
     {
-        offset_type total = 0;
-        for (auto const& [lower, upper] : map_) {
-            total += upper - lower;
+        difference_type total = 0;
+        for (IntervalT const iv : *this) {
+            total += iv.length();
         }
         return total;
     }
