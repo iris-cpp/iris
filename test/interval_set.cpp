@@ -4,6 +4,7 @@
 
 #include <iris/interval.hpp>
 #include <iris/interval_set.hpp>
+#include <iris/strong_index.hpp>
 
 #include <string_view>
 #include <type_traits>
@@ -11,6 +12,8 @@
 #include <iterator>
 #include <ranges>
 #include <vector>
+
+#include <cstdint>
 
 using namespace std::string_view_literals;
 using iris::interval;
@@ -413,6 +416,27 @@ TEST_CASE("interval_set: insertion")
     {
         IVS ivs{{2, 5}}; ivs.insert({6, 7});
         CHECK(ivs == IVS{{2, 5}, {6, 7}});
+    }
+}
+
+struct ElementIndex : iris::strong_index<ElementIndex, std::uint32_t>
+{
+    using strong_index::strong_index;
+};
+
+TEST_CASE("interval_set: strong_index")
+{
+    using IndexIV = interval<ElementIndex>;
+    using IndexIVS = iris::interval_set<IndexIV>;
+
+    {
+        IndexIVS ivs{IndexIV{ElementIndex{2}, ElementIndex{5}}};
+        ivs.insert(ElementIndex{5}, ElementIndex{7});
+        ivs.insert(ElementIndex{9}, ElementIndex{10});
+        CHECK(ivs == IndexIVS{IndexIV{ElementIndex{2}, ElementIndex{7}}, IndexIV{ElementIndex{9}, ElementIndex{10}}});
+        CHECK(ivs.coverage() == 6);
+        CHECK(ivs.contains(ElementIndex{6}));
+        CHECK(!ivs.contains(ElementIndex{7}));
     }
 }
 

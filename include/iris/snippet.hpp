@@ -358,7 +358,7 @@ private:
 
         int sum = 0;
         for (auto const& match : matches_) {
-            sum += match.length();
+            sum += static_cast<int>(match.length());
         }
 
         int pad = 0;
@@ -373,7 +373,7 @@ private:
                     this->truncate_sole_match(result_max_chars, gap_first_chars, gap_last_chars);
                     return;
                 }
-                sum -= matches_.back().length();
+                sum -= static_cast<int>(matches_.back().length());
                 matches_.pop_back();
                 continue;
             }
@@ -405,7 +405,7 @@ private:
             matches_.clear();
             return;
         }
-        match = interval{match.lower, match.lower + std::min(match.length(), allowed)};
+        match = interval{match.lower, match.lower + std::min(static_cast<int>(match.length()), allowed)};
         frags_.insert(match);
     }
 
