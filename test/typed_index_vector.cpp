@@ -10,10 +10,13 @@
 #include <iris/container/traits.hpp>
 #include <iris/hash.hpp>
 
+#include <algorithm>
+#include <array>
 #include <concepts>
 #include <iterator>
 #include <memory>
 #include <memory_resource>
+#include <ranges>
 #include <string>
 #include <type_traits>
 #include <unordered_set>
@@ -149,6 +152,62 @@ TEST_CASE("next_index", "[typed_index_vector]")
     }
 }
 
+TEST_CASE("index_of", "[typed_index_vector]")
+{
+    {
+        IntVector vec{10, 20, 30};
+        CHECK(vec.index_of(vec.begin()) == ElementIndex{0});
+        CHECK(vec.index_of(std::ranges::find(vec, 30)) == ElementIndex{2});
+        CHECK(vec.index_of(std::ranges::find(std::as_const(vec), 20)) == ElementIndex{1});
+        CHECK(vec.index_of(vec.end()) == vec.next_index());
+    }
+}
+
+TEST_CASE("indices", "[typed_index_vector]")
+{
+    {
+        IntVector const vec{10, 20, 30};
+        CHECK(std::ranges::equal(vec.indices(), std::array{ElementIndex{0}, ElementIndex{1}, ElementIndex{2}}));
+        CHECK(std::ranges::equal(
+            vec.indices() | std::views::reverse,
+            std::array{ElementIndex{2}, ElementIndex{1}, ElementIndex{0}}
+        ));
+    }
+    {
+        IntVector vec{10, 20};
+        for (ElementIndex const index : vec.indices()) {
+            vec.emplace_back(vec[index] + 1);
+        }
+        CHECK(vec == IntVector{10, 20, 11, 21});
+    }
+}
+
+TEST_CASE("indexed", "[typed_index_vector]")
+{
+    {
+        IntVector vec{10, 20, 30};
+        for (auto const [index, value] : vec.indexed()) {
+            CHECK(&value == &vec[index]);
+            value += static_cast<int>(index.value);
+        }
+        CHECK(vec == IntVector{10, 21, 32});
+    }
+    {
+        IntVector const vec{10, 20, 30};
+        auto const indexed = vec.indexed();
+        auto const it = std::ranges::find_if(indexed, [](auto const& elem) { return elem.value == 20; });
+        REQUIRE(it != indexed.end());
+        CHECK((*it).index == ElementIndex{1});
+    }
+    {
+        BoolVector bits{true, false};
+        for (auto [index, bit] : bits.indexed()) {
+            bit = index == ElementIndex{1};
+        }
+        CHECK(bits == BoolVector{false, true});
+    }
+}
+
 struct TreeNode
 {
     iris::typed_index_vector<ElementIndex, TreeNode> children;
@@ -221,6 +280,9 @@ TEST_CASE("index-like types", "[typed_index_vector]")
         CHECK(&value == &vec[index]);
         CHECK(vec.at(index) == "b");
         CHECK(vec.next_index() == 2);
+        CHECK(vec.index_of(vec.begin() + 1) == 1);
+        CHECK(std::ranges::equal(vec.indices(), std::array{0, 1}));
+        CHECK(std::ranges::equal(vec.indexed(), std::array{0, 1}, {}, [](auto const& elem) { return elem.index; }));
     }
     {
         EnumIndexedVector vec{"a"};
@@ -230,6 +292,8 @@ TEST_CASE("index-like types", "[typed_index_vector]")
         CHECK(&value == &vec[index]);
         CHECK(vec.at(index) == "b");
         CHECK(vec.next_index() == EnumIndex{2});
+        CHECK(vec.index_of(vec.begin() + 1) == EnumIndex{1});
+        CHECK(std::ranges::equal(vec.indexed(), std::array{EnumIndex{0}, EnumIndex{1}}, {}, [](auto const& elem) { return elem.index; }));
     }
 }
 

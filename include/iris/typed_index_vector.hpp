@@ -258,18 +258,55 @@ public:
         base_.shrink_to_fit();
     }
 
-    [[nodiscard]] constexpr reference operator[](IndexT index) { return base_[static_cast<std::size_t>(index)]; }
-    [[nodiscard]] constexpr const_reference operator[](IndexT index) const { return base_[static_cast<std::size_t>(index)]; }
+    [[nodiscard]] constexpr reference operator[](IndexT index)
+        noexcept(noexcept(base_[static_cast<std::size_t>(index)]))
+    {
+        return base_[static_cast<std::size_t>(index)];
+    }
+
+    [[nodiscard]] constexpr const_reference operator[](IndexT index) const
+        noexcept(noexcept(base_[static_cast<std::size_t>(index)]))
+    {
+        return base_[static_cast<std::size_t>(index)];
+    }
+
     [[nodiscard]] constexpr reference at(IndexT index) { return base_.at(static_cast<std::size_t>(index)); }
     [[nodiscard]] constexpr const_reference at(IndexT index) const { return base_.at(static_cast<std::size_t>(index)); }
-    [[nodiscard]] constexpr reference front() { return base_.front(); }
-    [[nodiscard]] constexpr const_reference front() const { return base_.front(); }
-    [[nodiscard]] constexpr reference back() { return base_.back(); }
-    [[nodiscard]] constexpr const_reference back() const { return base_.back(); }
+    [[nodiscard]] constexpr reference front() noexcept(noexcept(base_.front())) { return base_.front(); }
+    [[nodiscard]] constexpr const_reference front() const noexcept(noexcept(base_.front())) { return base_.front(); }
+    [[nodiscard]] constexpr reference back() noexcept(noexcept(base_.back())) { return base_.back(); }
+    [[nodiscard]] constexpr const_reference back() const noexcept(noexcept(base_.back())) { return base_.back(); }
 
-    [[nodiscard]] constexpr IndexT next_index() const
+    [[nodiscard]] constexpr IndexT next_index() const noexcept(is_index_nothrow_from_size)
     {
         return static_cast<IndexT>(static_cast<std::size_t>(base_.size()));
+    }
+
+    [[nodiscard]] constexpr IndexT index_of(const_iterator pos) const
+        noexcept(noexcept(static_cast<IndexT>(static_cast<std::size_t>(pos - base_.begin()))))
+    {
+        return static_cast<IndexT>(static_cast<std::size_t>(pos - base_.begin()));
+    }
+
+    [[nodiscard]] constexpr auto indices() const
+        noexcept(
+            is_index_nothrow_from_size &&
+            std::is_nothrow_default_constructible_v<IndexT> &&
+            std::is_nothrow_copy_constructible_v<IndexT>
+        )
+        requires std::weakly_incrementable<IndexT>
+    {
+        return std::views::iota(IndexT{}, this->next_index());
+    }
+
+    [[nodiscard]] constexpr auto indexed() noexcept
+    {
+        return typed_index_vector::make_indexed_view(base_.begin(), base_.end());
+    }
+
+    [[nodiscard]] constexpr auto indexed() const noexcept
+    {
+        return typed_index_vector::make_indexed_view(base_.begin(), base_.end());
     }
 
     [[nodiscard]] constexpr T* data() noexcept { return base_.data(); }
@@ -440,9 +477,26 @@ public:
     }
 
 private:
+    static constexpr bool is_index_nothrow_from_size = noexcept(static_cast<IndexT>(std::declval<std::size_t>()));
+
     static constexpr void check_invariants() noexcept
     {
         static_assert(std::same_as<T, value_type>);
+    }
+
+    template<class It>
+    [[nodiscard]] static constexpr auto make_indexed_view(It first, It last) noexcept
+    {
+        using indexed_type = indexed_value<IndexT, std::iter_reference_t<It>>;
+        return std::views::iota(first, last)
+            | std::views::transform(
+                [first](It const& it)
+                    noexcept(noexcept(indexed_type{static_cast<IndexT>(static_cast<std::size_t>(it - first)), *it}))
+                    -> indexed_type
+                {
+                    return {static_cast<IndexT>(static_cast<std::size_t>(it - first)), *it};
+                }
+            );
     }
 
     base_type base_;
@@ -458,6 +512,7 @@ constexpr void swap(typed_index_vector<IndexT, T, ContainerT>& x, typed_index_ve
 template<class IndexT, class T, class ContainerT>
 [[nodiscard]] constexpr bool
 operator==(typed_index_vector<IndexT, T, ContainerT> const& x, typed_index_vector<IndexT, T, ContainerT> const& y)
+    // cannot be noexcept for recursive types
 {
     return x.base() == y.base();
 }
@@ -465,6 +520,7 @@ operator==(typed_index_vector<IndexT, T, ContainerT> const& x, typed_index_vecto
 template<class IndexT, class T, class ContainerT>
 [[nodiscard]] constexpr cmp::synth_three_way_result<T>
 operator<=>(typed_index_vector<IndexT, T, ContainerT> const& x, typed_index_vector<IndexT, T, ContainerT> const& y)
+    // cannot be noexcept for recursive types
 {
     return x.base() <=> y.base();
 }
