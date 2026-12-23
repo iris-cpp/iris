@@ -7,7 +7,6 @@
 
 // IWYU pragma: private, include <iris/rvariant.hpp>
 
-#include <iris/rvariant/detail/seq.hpp>
 #include <iris/rvariant/detail/variant_storage.hpp>
 #include <iris/rvariant/variant_helper.hpp>
 #include <iris/rvariant/rvariant_fwd.hpp>
@@ -15,6 +14,7 @@
 #include <iris/type_list.hpp>
 #include <iris/type_traits.hpp>
 
+#include <concepts>
 #include <variant> // std::bad_variant_access
 #include <utility>
 #include <functional>
@@ -32,29 +32,40 @@ namespace detail {
     throw std::bad_variant_access{};
 }
 
-#define IRIS_VISIT_CASES_0(def, ofs) \
-    def(ofs); \
-    def((ofs) + 1); \
-    def((ofs) + 2); \
-    def((ofs) + 3)
+// Each case number is a single token, because an expression such as `(((0) + 64) + 16) + 4`
+// is duplicated for each use in `def` and bloats the preprocessed code
+#define IRIS_VISIT_CASES_4(def, hi, a, b, c, d) \
+    def(0x ## hi ## a); \
+    def(0x ## hi ## b); \
+    def(0x ## hi ## c); \
+    def(0x ## hi ## d)
 
-#define IRIS_VISIT_CASES_1(def, ofs) \
-    IRIS_VISIT_CASES_0(def, ofs); \
-    IRIS_VISIT_CASES_0(def, (ofs) + 4); \
-    IRIS_VISIT_CASES_0(def, (ofs) + 8); \
-    IRIS_VISIT_CASES_0(def, (ofs) + 12)
+#define IRIS_VISIT_CASES_16(def, hi) \
+    IRIS_VISIT_CASES_4(def, hi, 0, 1, 2, 3); \
+    IRIS_VISIT_CASES_4(def, hi, 4, 5, 6, 7); \
+    IRIS_VISIT_CASES_4(def, hi, 8, 9, A, B); \
+    IRIS_VISIT_CASES_4(def, hi, C, D, E, F)
 
-#define IRIS_VISIT_CASES_2(def, ofs) \
-    IRIS_VISIT_CASES_1(def, ofs); \
-    IRIS_VISIT_CASES_1(def, (ofs) + 16); \
-    IRIS_VISIT_CASES_1(def, (ofs) + 32); \
-    IRIS_VISIT_CASES_1(def, (ofs) + 48)
+#define IRIS_VISIT_CASES_64(def, a, b, c, d) \
+    IRIS_VISIT_CASES_16(def, a); \
+    IRIS_VISIT_CASES_16(def, b); \
+    IRIS_VISIT_CASES_16(def, c); \
+    IRIS_VISIT_CASES_16(def, d)
 
-#define IRIS_VISIT_CASES_3(def, ofs) \
-    IRIS_VISIT_CASES_2(def, ofs); \
-    IRIS_VISIT_CASES_2(def, (ofs) + 64); \
-    IRIS_VISIT_CASES_2(def, (ofs) + 128); \
-    IRIS_VISIT_CASES_2(def, (ofs) + 192)
+#define IRIS_VISIT_CASES_0(def) \
+    IRIS_VISIT_CASES_4(def, 0, 0, 1, 2, 3)
+
+#define IRIS_VISIT_CASES_1(def) \
+    IRIS_VISIT_CASES_16(def, 0)
+
+#define IRIS_VISIT_CASES_2(def) \
+    IRIS_VISIT_CASES_64(def, 0, 1, 2, 3)
+
+#define IRIS_VISIT_CASES_3(def) \
+    IRIS_VISIT_CASES_64(def, 0, 1, 2, 3); \
+    IRIS_VISIT_CASES_64(def, 4, 5, 6, 7); \
+    IRIS_VISIT_CASES_64(def, 8, 9, A, B); \
+    IRIS_VISIT_CASES_64(def, C, D, E, F)
 
 template<std::size_t OverloadSeqSize>
 constexpr int visit_strategy =
@@ -63,11 +74,6 @@ constexpr int visit_strategy =
     OverloadSeqSize <= 64 ? 2 :
     OverloadSeqSize <= 256 ? 3 : -1;
 
-
-template<class Visitor, class Storage>
-using raw_visit_result_t = decltype(std::declval<Visitor>()(
-    std::declval<std::in_place_index_t<0>>(), std::declval<raw_get_t<0, Storage>>()
-));
 
 template<std::size_t I, class Visitor, class Storage>
 struct raw_visit_noexcept
@@ -93,7 +99,6 @@ struct raw_visit_noexcept
     >::type::value;
 };
 
-
 template<class Visitor, class Storage, class Is = std::make_index_sequence<detail::valueless_bias<Storage>(std::remove_cvref_t<Storage>::size)>>
 constexpr bool raw_visit_noexcept_all = false;
 
@@ -102,6 +107,10 @@ constexpr bool raw_visit_noexcept_all<Visitor, Storage, std::index_sequence<Is..
     raw_visit_noexcept<Is, Visitor, Storage>...
 >;
 
+template<class Visitor, class Storage>
+using raw_visit_result_t = decltype(std::declval<Visitor>()(
+    std::declval<std::in_place_index_t<0>>(), std::declval<raw_get_t<0, Storage>>()
+));
 
 template<std::size_t I, class Visitor, class Storage, bool IsNoexcept = raw_visit_noexcept<I, Visitor, Storage>::value>
 constexpr raw_visit_result_t<Visitor, Storage>
@@ -209,7 +218,7 @@ struct raw_visit_dispatch<NeverValueless, -1>
         { \
             IRIS_RAW_VISIT_ASSERT(!!, strategy) \
             switch (i) { \
-            IRIS_VISIT_CASES_ ## strategy (IRIS_RAW_VISIT_NEVER_VALUELESS_CASE, 0); \
+            IRIS_VISIT_CASES_ ## strategy (IRIS_RAW_VISIT_NEVER_VALUELESS_CASE); \
             default: std::unreachable(); \
             } \
         } \
@@ -225,7 +234,7 @@ struct raw_visit_dispatch<NeverValueless, -1>
             IRIS_RAW_VISIT_ASSERT(!, strategy) \
             switch (i) { \
             case 0: return static_cast<Visitor&&>(vis)(std::in_place_index<std::variant_npos>, static_cast<Storage&&>(storage)); \
-            IRIS_VISIT_CASES_ ## strategy (IRIS_RAW_VISIT_MAYBE_VALUELESS_CASE, 0); \
+            IRIS_VISIT_CASES_ ## strategy (IRIS_RAW_VISIT_MAYBE_VALUELESS_CASE); \
             default: std::unreachable(); \
             } \
         } \
@@ -279,221 +288,239 @@ raw_visit_i(std::size_t const biased_i, Variant&& v, Visitor&& vis)  // NOLINT(c
 
 // --------------------------------------------------
 
-template<class Visitor, class... Variants>
-using visit_result_t = std::invoke_result_t< // If you see an error here, your `T0` is not eligible for the `Visitor`.
-    Visitor,
-    decltype(unwrap_recursive(detail::raw_get<0>(detail::forward_storage<Variants>(std::declval<Variants>()))))...
->;
+template<class Variant>
+struct visit_args;
 
-template<class T0R, class Visitor, class ArgsList, class... Variants>
-struct visit_check_impl;
+template<class... Ts>
+struct visit_args<rvariant<Ts...>&> { using type = type_list<unwrap_recursive_t<Ts>&...>; };
+template<class... Ts>
+struct visit_args<rvariant<Ts...> const&> { using type = type_list<unwrap_recursive_t<Ts> const&...>; };
+template<class... Ts>
+struct visit_args<rvariant<Ts...>&&> { using type = type_list<unwrap_recursive_t<Ts>...>; };
+template<class... Ts>
+struct visit_args<rvariant<Ts...> const&&> { using type = type_list<unwrap_recursive_t<Ts> const...>; };
+
 
 template<class T0R, class Visitor, class... Args>
-struct visit_check_impl<T0R, Visitor, type_list<Args...>>
+concept visit_returns_same = requires(Visitor&& vis, Args&&... args) {
+    { static_cast<Visitor&&>(vis)(static_cast<Args&&>(args)...) } -> std::same_as<T0R>;
+};
+
+template<class R, class Visitor, class... Args>
+concept visit_nothrow = requires(Visitor&& vis, Args&&... args) {
+    { static_cast<Visitor&&>(vis)(static_cast<Args&&>(args)...) } noexcept -> nothrow_invoke_convertible<R>;
+};
+
+// Folds over the last variant, because instantiating a class for every combination is costly
+template<class Visitor, class ArgsList, class... ArgLists>
+struct visit_combinations;
+
+template<class Visitor, class... Args, class... LastArgs>
+struct visit_combinations<Visitor, type_list<Args...>, type_list<LastArgs...>>
 {
-    static constexpr bool accepts_all_alternatives = std::is_invocable_v<Visitor, Args...>;
+    static constexpr bool all_invocable = (directly_invocable<Visitor, Args..., LastArgs> && ...);
+
+    template<class T0R>
+    static constexpr bool all_returns_same = (visit_returns_same<T0R, Visitor, Args..., LastArgs> && ...);
+
+    template<class R>
+    static constexpr bool all_returns_convertible = (directly_invocable_r<R, Visitor, Args..., LastArgs> && ...);
+
+    template<class R>
+    static constexpr bool all_nothrow = (visit_nothrow<R, Visitor, Args..., LastArgs> && ...);
+};
+
+template<class Visitor, class... Args, class... Ts, class Next, class... Rest>
+struct visit_combinations<Visitor, type_list<Args...>, type_list<Ts...>, Next, Rest...>
+{
+    static constexpr bool all_invocable =
+        (visit_combinations<Visitor, type_list<Args..., Ts>, Next, Rest...>::all_invocable && ...);
+
+    template<class T0R>
+    static constexpr bool all_returns_same =
+        (visit_combinations<Visitor, type_list<Args..., Ts>, Next, Rest...>::template all_returns_same<T0R> && ...);
+
+    template<class R>
+    static constexpr bool all_returns_convertible =
+        (visit_combinations<Visitor, type_list<Args..., Ts>, Next, Rest...>::template all_returns_convertible<R> && ...);
+
+    template<class R>
+    static constexpr bool all_nothrow =
+        (visit_combinations<Visitor, type_list<Args..., Ts>, Next, Rest...>::template all_nothrow<R> && ...);
+};
+
+template<class MemberPointer>
+struct member_pointer_signature
+{
+    member_pointer_signature() = delete;
+
+    template<class... Args>
+    static std::invoke_result_t<MemberPointer, Args...> operator()(Args&&...)
+        noexcept(std::is_nothrow_invocable_v<MemberPointer, Args...>);
+};
+
+template<class Visitor, class... Variants>
+using visit_combinations_for = visit_combinations<
+    std::conditional_t<std::is_member_pointer_v<std::remove_cvref_t<Visitor>>, member_pointer_signature<Visitor>, Visitor>,
+    type_list<>,
+    typename visit_args<Variants>::type...
+>;
+
+// Evaluating the conditions other than `value` is costly, so they are evaluated only for the errors
+template<class T0R, class Visitor, class... Variants>
+struct visit_check
+{
+    static constexpr bool value = visit_combinations_for<Visitor, Variants...>::template all_returns_same<T0R>;
+    static constexpr bool accepts_all_alternatives = visit_combinations_for<Visitor, Variants...>::all_invocable;
 
     // In case of `accepts_all_alternatives == false`, this
     // intentionally reports false-positive `true` to avoid
     // two `static_assert` errors.
-    static constexpr bool same_return_type = std::is_same_v<
-        typename std::conditional_t<
-            accepts_all_alternatives,
-            std::invoke_result<Visitor, Args...>,
-            std::type_identity<T0R>
-        >::type,
-        T0R
-    >;
-
-    // for short-circuiting on conjunction
-    static constexpr bool value = accepts_all_alternatives && same_return_type;
+    static constexpr bool same_return_type = value || !accepts_all_alternatives;
 };
 
-template<class T0R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_check_impl<T0R, Visitor, type_list<Args...>, rvariant<Ts...>&, Rest...>
-    : std::conjunction<visit_check_impl<T0R, Visitor, type_list<Args..., unwrap_recursive_t<Ts>&>, Rest...>...> {};
-template<class T0R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_check_impl<T0R, Visitor, type_list<Args...>, rvariant<Ts...> const&, Rest...>
-    : std::conjunction<visit_check_impl<T0R, Visitor, type_list<Args..., unwrap_recursive_t<Ts> const&>, Rest...>...> {};
-template<class T0R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_check_impl<T0R, Visitor, type_list<Args...>, rvariant<Ts...>&&, Rest...>
-    : std::conjunction<visit_check_impl<T0R, Visitor, type_list<Args..., unwrap_recursive_t<Ts>>, Rest...>...> {};
-template<class T0R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_check_impl<T0R, Visitor, type_list<Args...>, rvariant<Ts...> const&&, Rest...>
-    : std::conjunction<visit_check_impl<T0R, Visitor, type_list<Args..., unwrap_recursive_t<Ts> const>, Rest...>...> {};
-
-template<class T0R, class Visitor, class... Variants>
-using visit_check = visit_check_impl<T0R, Visitor, type_list<>, Variants...>;
-
-
-template<class R, class Visitor, class ArgsList, class... Variants>
-struct visit_R_check_impl;
-
-template<class R, class Visitor, class... Args>
-struct visit_R_check_impl<R, Visitor, type_list<Args...>>
+template<class R, class Visitor, class... Variants>
+struct visit_R_check
 {
+    static constexpr bool value = visit_combinations_for<Visitor, Variants...>::template all_returns_convertible<R>;
+
     // Note that this can't be `std::is_invocable_r_v`,
     // because we make sure the conditions for `static_assert` be
     // mutually exclusive in order to provide better errors.
-    static constexpr bool accepts_all_alternatives = std::is_invocable_v<Visitor, Args...>;
+    static constexpr bool accepts_all_alternatives = visit_combinations_for<Visitor, Variants...>::all_invocable;
 
     // In case of `accepts_all_alternatives == false`, this
     // intentionally reports false-positive `true` to avoid
     // two `static_assert` errors.
-    static constexpr bool return_type_convertible_to_R = iris::invoke_convertible<
-        typename std::conditional_t<
-            accepts_all_alternatives,
-            std::invoke_result<Visitor, Args...>,
-            std::type_identity<R>
-        >::type,
-        R
-    >;
-
-    // for short-circuiting on conjunction
-    static constexpr bool value = accepts_all_alternatives && return_type_convertible_to_R;
+    static constexpr bool return_type_convertible_to_R = value || !accepts_all_alternatives;
 };
-
-template<class R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_R_check_impl<R, Visitor, type_list<Args...>, rvariant<Ts...>&, Rest...>
-    : std::conjunction<visit_R_check_impl<R, Visitor, type_list<Args..., unwrap_recursive_t<Ts>&>, Rest...>...> {};
-template<class R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_R_check_impl<R, Visitor, type_list<Args...>, rvariant<Ts...> const&, Rest...>
-    : std::conjunction<visit_R_check_impl<R, Visitor, type_list<Args..., unwrap_recursive_t<Ts> const&>, Rest...>...> {};
-template<class R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_R_check_impl<R, Visitor, type_list<Args...>, rvariant<Ts...>&&, Rest...>
-    : std::conjunction<visit_R_check_impl<R, Visitor, type_list<Args..., unwrap_recursive_t<Ts>>, Rest...>...> {};
-template<class R, class Visitor, class... Args, class... Ts, class... Rest>
-struct visit_R_check_impl<R, Visitor, type_list<Args...>, rvariant<Ts...> const&&, Rest...>
-    : std::conjunction<visit_R_check_impl<R, Visitor, type_list<Args..., unwrap_recursive_t<Ts> const>, Rest...>...> {};
-
-template<class R, class Visitor, class... Variants>
-using visit_R_check = visit_R_check_impl<R, Visitor, type_list<>, Variants...>;
-
 
 // --------------------------------------------------
 
-template<class R, class OverloadSeq, class Visitor, class... Storage>
-struct multi_visit_noexcept;
+template<bool NeverValueless, class R, class Visitor, class... Variants>
+constexpr bool visit_noexcept_impl = false; // throw std::bad_variant_access{};
 
-template<class R, std::size_t... Is, class Visitor, class... Storage>
-struct multi_visit_noexcept<R, std::index_sequence<Is...>, Visitor, Storage...>
+template<class R, class Visitor, class... Variants>
+constexpr bool visit_noexcept_impl<true, R, Visitor, Variants...> =
+    visit_combinations_for<Visitor, Variants...>::template all_nothrow<R>;
+
+template<class R, class Visitor, class... Variants>
+constexpr bool visit_noexcept = visit_noexcept_impl<
+    (storage_never_valueless<forward_storage_t<Variants>>::value && ...),
+    R, Visitor, Variants...
+>;
+
+
+// Checks only the first alternatives, because checking every combination is costly
+template<class Visitor, class... Storage>
+constexpr bool is_directly_invocable_visitor =
+    directly_invocable<Visitor, unwrap_recursive_t<raw_get_t<0, Storage>>...>;
+
+template<class FlatIndex, class Ks>
+struct visit_table_entry;
+
+template<class FlatIndex, std::size_t... Ks>
+struct visit_table_entry<FlatIndex, std::index_sequence<Ks...>>
 {
-private:
-    struct lazy_invoke
-    {
-        using type = std::is_nothrow_invocable_r<
-            R,
-            Visitor,
-            unwrap_recursive_t<
-                detail::raw_get_t<detail::valueless_unbias<Storage>(Is), Storage>
-            >...
-        >;
-    };
-
-public:
-    static constexpr bool value = std::conditional_t<
-        std::disjunction_v<
-            std::conjunction<
-                std::negation<storage_never_valueless<Storage>>,
-                std::bool_constant<Is == 0>
-            >...
-        >,
-        std::type_identity<std::bool_constant<false>>, // throw std::bad_variant_access{};
-        lazy_invoke
-    >::type::value;
-};
-
-template<class R, class... OverloadSeq, class Visitor, class... Storage>
-struct multi_visit_noexcept<R, type_list<OverloadSeq...>, Visitor, Storage...>
-    : std::conjunction<multi_visit_noexcept<R, OverloadSeq, Visitor, Storage...>...>
-{};
-
-
-template<class OverloadSeq>
-struct multi_visitor;
-
-template<std::size_t... Is>
-struct multi_visitor<std::index_sequence<Is...>>
-{
-    template<class R, class Visitor, class... Storage>
+    template<std::size_t FlatI, bool IsNoexcept, class R, class Visitor, class... Storage>
+    // ReSharper disable once CppNotAllPathsReturnValue
     static constexpr R apply([[maybe_unused]] Visitor&& vis, [[maybe_unused]] Storage&&... storage)  // NOLINT(cppcoreguidelines-rvalue-reference-param-not-moved)
-        noexcept(multi_visit_noexcept<R, std::index_sequence<Is...>, Visitor, Storage...>::value)
+        noexcept(IsNoexcept)
     {
-        if constexpr (((!std::remove_cvref_t<Storage>::never_valueless && Is == 0) || ...)) {
+        if constexpr (FlatIndex::is_valueless(FlatI)) {
             detail::throw_bad_variant_access();
 
-        } else {
+        } else if constexpr (!is_directly_invocable_visitor<Visitor, Storage...>) {
             return std::invoke_r<R>(
                 static_cast<Visitor&&>(vis),
-                unwrap_recursive(
-                    detail::raw_get<valueless_unbias<Storage>(Is)>(static_cast<Storage&&>(storage))
-                )...
+                unwrap_recursive(detail::raw_get<FlatIndex::alternative_index(FlatI, Ks)>(static_cast<Storage&&>(storage)))...
+            );
+
+        } else if constexpr (std::is_void_v<R>) {
+            (void)static_cast<Visitor&&>(vis)(
+                unwrap_recursive(detail::raw_get<FlatIndex::alternative_index(FlatI, Ks)>(static_cast<Storage&&>(storage)))...
+            );
+
+        } else {
+            return static_cast<Visitor&&>(vis)(
+                unwrap_recursive(detail::raw_get<FlatIndex::alternative_index(FlatI, Ks)>(static_cast<Storage&&>(storage)))...
             );
         }
     }
 };
 
-template<class R, class OverloadSeq, class Visitor, class... Storage>
+template<class FlatIndex, bool IsNoexcept, class R, class FlatIs, class Visitor, class... Storage>
 struct visit_table;
 
-template<class R, class... OverloadSeq, class Visitor, class... Storage>
-struct visit_table<
-    R,
-    type_list<OverloadSeq...>,
-    Visitor,
-    Storage...
->
+template<class FlatIndex, bool IsNoexcept, class R, std::size_t... FlatIs, class Visitor, class... Storage>
+struct visit_table<FlatIndex, IsNoexcept, R, std::index_sequence<FlatIs...>, Visitor, Storage...>
 {
-    using function_type = R(*)(Visitor&&, Storage&&...)
-        noexcept(multi_visit_noexcept<R, type_list<OverloadSeq...>, Visitor, Storage...>::value);
+    using function_type = R(*)(Visitor&&, Storage&&...) noexcept(IsNoexcept);
 
     static constexpr function_type table[] = {
-        &multi_visitor<OverloadSeq>::template apply<R, Visitor, Storage...>...
+        &visit_table_entry<FlatIndex, std::index_sequence_for<Storage...>>::template apply<FlatIs, IsNoexcept, R, Visitor, Storage...>...
     };
 };
 
-template<int Strategy>
+template<int Strategy, class Ks>
 struct visit_dispatch;
 
-template<>
-struct visit_dispatch<-1>
+template<class Ks>
+struct visit_dispatch<-1, Ks>
 {
-    template<class R, class OverloadSeq, class Visitor, class... Storage>
-    [[nodiscard]] IRIS_FORCEINLINE static constexpr R apply(std::size_t const flat_i, [[maybe_unused]] Visitor&& vis, [[maybe_unused]] Storage&&... storage)
-        noexcept(multi_visit_noexcept<R, OverloadSeq, Visitor, Storage...>::value)
+    template<class FlatIndex, bool IsNoexcept, class R, class Visitor, class... Storage>
+    [[nodiscard]] IRIS_FORCEINLINE static constexpr R
+    apply(std::size_t const flat_i, Visitor&& vis, Storage&&... storage)
+        noexcept(IsNoexcept)
     {
-        constexpr auto const& table = visit_table<R, OverloadSeq, Visitor, Storage...>::table;
+        constexpr auto const& table = visit_table<FlatIndex, IsNoexcept, R, std::make_index_sequence<FlatIndex::size>, Visitor, Storage...>::table;
         auto const& f = table[flat_i];
         return f(static_cast<Visitor&&>(vis), static_cast<Storage&&>(storage)...);
     }
 };
 
+// Do not delegate these calls to a wrapper function such as `iris::invoke`. Instantiating it for
+// every combination increases the compilation time by 10-20% and doubles the object file size.
 #define IRIS_VISIT_CASE(n) \
     case (n): \
-        if constexpr ((n) < OverloadSeq::size) { \
-            return multi_visitor<at_c_t<(n), OverloadSeq>>::template apply<R, Visitor, Storage...>( \
-                static_cast<Visitor&&>(vis), static_cast<Storage&&>(storage)... \
-            ); \
+        if constexpr ((n) < FlatIndex::size) { \
+            if constexpr (FlatIndex::is_valueless(n)) { \
+                detail::throw_bad_variant_access(); \
+            } else if constexpr (!is_directly_invocable_visitor<Visitor, Storage...>) { \
+                return std::invoke_r<R>( \
+                    static_cast<Visitor&&>(vis), \
+                    unwrap_recursive(detail::raw_get<FlatIndex::alternative_index((n), Ks)>(static_cast<Storage&&>(storage)))... \
+                ); \
+            } else if constexpr (std::is_void_v<R>) { \
+                return (void)static_cast<Visitor&&>(vis)( \
+                    unwrap_recursive(detail::raw_get<FlatIndex::alternative_index((n), Ks)>(static_cast<Storage&&>(storage)))... \
+                ); \
+            } else { \
+                return static_cast<Visitor&&>(vis)( \
+                    unwrap_recursive(detail::raw_get<FlatIndex::alternative_index((n), Ks)>(static_cast<Storage&&>(storage)))... \
+                ); \
+            } \
         } else { std::unreachable(); } [[fallthrough]]
 
 #if IRIS_CI
 # define IRIS_VISIT_ASSERT(strategy) \
-    static_assert((1uz << ((strategy) * 2uz)) <= OverloadSeq::size && OverloadSeq::size <= (1uz << (((strategy) + 1) * 2uz)));
+    static_assert((1uz << ((strategy) * 2uz)) <= FlatIndex::size && FlatIndex::size <= (1uz << (((strategy) + 1) * 2uz)));
 #else
 # define IRIS_VISIT_ASSERT(strategy)
 #endif
 
 #define IRIS_VISIT_DISPATCH_DEF(strategy) \
-    template<> \
-    struct visit_dispatch<(strategy)> \
+    template<std::size_t... Ks> \
+    struct visit_dispatch<(strategy), std::index_sequence<Ks...>> \
     { \
-        template<class R, class OverloadSeq, class Visitor, class... Storage> \
-        [[nodiscard]] static constexpr R apply(std::size_t const flat_i, [[maybe_unused]] Visitor&& vis, [[maybe_unused]] Storage&&... storage) \
-            noexcept(multi_visit_noexcept<R, OverloadSeq, Visitor, Storage...>::value) \
+        template<class FlatIndex, bool IsNoexcept, class R, class Visitor, class... Storage> \
+        [[nodiscard]] static constexpr R \
+        apply(std::size_t const flat_i, [[maybe_unused]] Visitor&& vis, [[maybe_unused]] Storage&&... storage) \
+            noexcept(IsNoexcept) \
         { \
             IRIS_VISIT_ASSERT(strategy) \
             switch (flat_i) { \
-            IRIS_VISIT_CASES_ ## strategy (IRIS_VISIT_CASE, 0); \
+            IRIS_VISIT_CASES_ ## strategy (IRIS_VISIT_CASE); \
             default: std::unreachable(); \
             } \
         } \
@@ -511,9 +538,13 @@ IRIS_VISIT_DISPATCH_DEF(3);
 #undef IRIS_VISIT_CASES_1
 #undef IRIS_VISIT_CASES_2
 #undef IRIS_VISIT_CASES_3
+#undef IRIS_VISIT_CASES_4
+#undef IRIS_VISIT_CASES_16
+#undef IRIS_VISIT_CASES_64
 
 #undef IRIS_VISIT_ASSERT
 
+// ---------------------------------------------------------------
 
 template<class Ns, bool... NeverValueless>
 struct flat_index;
@@ -521,6 +552,21 @@ struct flat_index;
 template<std::size_t... Ns, bool... NeverValueless>
 struct flat_index<std::index_sequence<Ns...>, NeverValueless...>
 {
+    static constexpr std::size_t size = (detail::valueless_bias<NeverValueless>(Ns) * ...);
+
+    [[nodiscard]] static consteval std::size_t alternative_index(std::size_t const flat_i, std::size_t const variant_i) noexcept
+    {
+        return flat_index::biased_index(flat_i, variant_i) - (never_valueless[variant_i] ? 0 : 1);
+    }
+
+    [[nodiscard]] static consteval bool is_valueless(std::size_t const flat_i) noexcept
+    {
+        for (std::size_t i = 0; i < sizeof...(Ns); ++i) {
+            if (!never_valueless[i] && flat_index::biased_index(flat_i, i) == 0) return true;
+        }
+        return false;
+    }
+
     template<class... RuntimeIndex>
     [[nodiscard]] IRIS_FORCEINLINE static constexpr std::size_t
     get(RuntimeIndex... index) noexcept
@@ -531,6 +577,17 @@ struct flat_index<std::index_sequence<Ns...>, NeverValueless...>
     }
 
 private:
+    static constexpr std::size_t biased_sizes[] = {detail::valueless_bias<NeverValueless>(Ns)...};
+    static constexpr bool never_valueless[] = {NeverValueless...};
+
+    [[nodiscard]] static consteval std::size_t biased_index(std::size_t flat_i, std::size_t const variant_i) noexcept
+    {
+        for (std::size_t i = sizeof...(Ns) - 1; i > variant_i; --i) {
+            flat_i /= biased_sizes[i];
+        }
+        return flat_i % biased_sizes[variant_i];
+    }
+
     template<std::size_t... Stride, class... RuntimeIndex>
     [[nodiscard]] IRIS_FORCEINLINE static constexpr std::size_t
     get_impl(std::index_sequence<Stride...>, RuntimeIndex... index) noexcept
@@ -563,16 +620,30 @@ private:
     }(std::make_index_sequence<sizeof...(Ns)>{});
 };
 
+// -------------------------------------------------------------
 
-template<class... Variants>
-using make_OverloadSeq = detail::seq_cartesian_product<
-    std::index_sequence,
-    std::make_index_sequence<
-        detail::valueless_bias<detail::as_variant_t<Variants>>(
-            iris::variant_size_v<std::remove_reference_t<detail::as_variant_t<Variants>>> // aka `n`
-        )
-    >...
->;
+// https://eel.is/c++draft/variant.visit
+
+namespace as_variant_impl {
+
+template<class... Ts>
+constexpr auto&& as_variant(rvariant<Ts...>& var) { return var; }
+
+template<class... Ts>
+constexpr auto&& as_variant(rvariant<Ts...> const& var) { return var; }
+
+template<class... Ts>
+constexpr auto&& as_variant(rvariant<Ts...>&& var) { return std::move(var); }
+
+template<class... Ts>
+constexpr auto&& as_variant(rvariant<Ts...> const&& var) { return std::move(var); }
+
+} // as_variant_impl
+
+template<class T>
+using as_variant_t = decltype(as_variant_impl::as_variant(std::declval<T>()));
+
+// -------------------------------------------------------------
 
 template<class R, class V, std::size_t... n>
 struct visit_impl;
@@ -584,53 +655,62 @@ struct visit_impl<
     n...
 >
 {
-    template<class Visitor, class... Variants, class OverloadSeq = make_OverloadSeq<Variants...>>
+    template<class Visitor, class... Variants>
     static constexpr R apply(Visitor&& vis, Variants&&... vars)  // NOLINT(cppcoreguidelines-missing-std-forward)
-        noexcept(multi_visit_noexcept<R, OverloadSeq, Visitor, forward_storage_t<as_variant_t<Variants>>...>::value)
+        noexcept(visit_noexcept<R, Visitor, as_variant_t<Variants>...>)
     {
-        std::size_t const flat_i = flat_index<
+        using FlatIndex = flat_index<
             std::index_sequence<n...>,
             std::remove_cvref_t<as_variant_t<Variants>>::never_valueless...
-        >::get(vars.index_...);
+        >;
+        constexpr bool is_noexcept = visit_noexcept<R, Visitor, as_variant_t<Variants>...>;
 
-        return visit_dispatch<visit_strategy<OverloadSeq::size>>::template apply<
-            R, OverloadSeq, Visitor, forward_storage_t<as_variant_t<Variants>>...
-        >(
-            flat_i, static_cast<Visitor&&>(vis), detail::forward_storage<as_variant_t<Variants>>(vars)...
+        return visit_dispatch<
+            visit_strategy<FlatIndex::size>, std::index_sequence_for<Variants...>
+        >::template apply<FlatIndex, is_noexcept, R>(
+            FlatIndex::get(vars.index_...),
+            static_cast<Visitor&&>(vis),
+            detail::forward_storage<as_variant_t<Variants>>(vars)...
         );
     }
 };
 
+template<class Visitor, class... Variants>
+using visit_result_t = std::invoke_result_t< // If you see an error here, your `T0` is not eligible for the `Visitor`.
+    Visitor,
+    decltype(unwrap_recursive(detail::raw_get<0>(detail::forward_storage<Variants>(std::declval<Variants>()))))...
+>;
+
+// https://eel.is/c++draft/variant.visit#2
+template<class T>
+concept variant_or_derived = requires { as_variant_impl::as_variant(std::declval<T>()); };
+
 } // detail
 
 
-template<
-    class Visitor,
-    class... Variants,
-    // https://eel.is/c++draft/variant.visit#2
-    class = std::void_t<detail::as_variant_t<Variants>...>
->
+template<class Visitor, detail::variant_or_derived... Variants>
 detail::visit_result_t<Visitor, detail::as_variant_t<Variants>...>
 IRIS_FORCEINLINE constexpr visit(Visitor&& vis, Variants&&... vars)
-    noexcept(detail::multi_visit_noexcept<
+    noexcept(detail::visit_noexcept<
         detail::visit_result_t<Visitor, detail::as_variant_t<Variants>...>,
-        detail::make_OverloadSeq<Variants...>,
         Visitor,
-        detail::forward_storage_t<detail::as_variant_t<Variants>>...
-    >::value)
+        detail::as_variant_t<Variants>...
+    >)
 {
     using T0R = detail::visit_result_t<Visitor, detail::as_variant_t<Variants>...>;
     using Check = detail::visit_check<T0R, Visitor, detail::as_variant_t<Variants>...>;
-    static_assert(
-        Check::accepts_all_alternatives,
-        "The spec mandates that the Visitor accept all combinations of alternative types "
-        "(https://eel.is/c++draft/variant.visit#5)."
-    );
-    static_assert(
-        Check::same_return_type,
-        "The spec mandates that the Visitor return the same type and value category "
-        "for all combinations of alternative types (https://eel.is/c++draft/variant.visit#5)."
-    );
+    if constexpr (!Check::value) {
+        static_assert(
+            Check::accepts_all_alternatives,
+            "The spec mandates that the Visitor accept all combinations of alternative types "
+            "(https://eel.is/c++draft/variant.visit#5)."
+        );
+        static_assert(
+            Check::same_return_type,
+            "The spec mandates that the Visitor return the same type and value category "
+            "for all combinations of alternative types (https://eel.is/c++draft/variant.visit#5)."
+        );
+    }
     return detail::visit_impl<
         T0R,
         type_list<detail::as_variant_t<Variants>...>,
@@ -638,33 +718,23 @@ IRIS_FORCEINLINE constexpr visit(Visitor&& vis, Variants&&... vars)
     >::apply(std::forward<Visitor>(vis), std::forward<Variants>(vars)...);
 }
 
-template<
-    class R,
-    class Visitor,
-    class... Variants,
-    // https://eel.is/c++draft/variant.visit#2
-    class = std::void_t<detail::as_variant_t<Variants>...>
->
+template<class R, class Visitor, detail::variant_or_derived... Variants>
 IRIS_FORCEINLINE constexpr R visit(Visitor&& vis, Variants&&... vars)
-    noexcept(detail::multi_visit_noexcept<
-        R,
-        detail::make_OverloadSeq<Variants...>,
-        Visitor,
-        detail::forward_storage_t<detail::as_variant_t<Variants>>...
-    >::value)
+    noexcept(detail::visit_noexcept<R, Visitor, detail::as_variant_t<Variants>...>)
 {
     using Check = detail::visit_R_check<R, Visitor, detail::as_variant_t<Variants>...>;
-    static_assert(
-        Check::accepts_all_alternatives,
-        "The spec mandates that the Visitor accept all combinations of alternative types "
-        "(https://eel.is/c++draft/variant.visit#5)."
-    );
-    static_assert(
-        Check::return_type_convertible_to_R,
-        "The spec mandates that each return type of the Visitor be implicitly convertible to `R` "
-        "(https://eel.is/c++draft/variant.visit#6)."
-    );
-
+    if constexpr (!Check::value) {
+        static_assert(
+            Check::accepts_all_alternatives,
+            "The spec mandates that the Visitor accept all combinations of alternative types "
+            "(https://eel.is/c++draft/variant.visit#5)."
+        );
+        static_assert(
+            Check::return_type_convertible_to_R,
+            "The spec mandates that each return type of the Visitor be implicitly convertible to `R` "
+            "(https://eel.is/c++draft/variant.visit#6)."
+        );
+    }
     return detail::visit_impl<
         R,
         type_list<detail::as_variant_t<Variants>...>,

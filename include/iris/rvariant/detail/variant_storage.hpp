@@ -380,31 +380,6 @@ IRIS_RVARIANT_ALWAYS_THROWING_UNREACHABLE_BEGIN
 IRIS_RVARIANT_ALWAYS_THROWING_UNREACHABLE_END
 };
 
-// --------------------------------------------------
-// --------------------------------------------------
-// --------------------------------------------------
-
-// https://eel.is/c++draft/variant.visit
-
-namespace as_variant_impl {
-
-template<class... Ts>
-constexpr auto&& as_variant(rvariant<Ts...>& var) { return var; }
-
-template<class... Ts>
-constexpr auto&& as_variant(rvariant<Ts...> const& var) { return var; }
-
-template<class... Ts>
-constexpr auto&& as_variant(rvariant<Ts...>&& var) { return std::move(var); }
-
-template<class... Ts>
-constexpr auto&& as_variant(rvariant<Ts...> const&& var) { return std::move(var); }
-
-} // as_variant_impl
-
-template<class T>
-using as_variant_t = decltype(as_variant_impl::as_variant(std::declval<T>()));
-
 } // iris::detail
 
 #endif
