@@ -9,7 +9,6 @@
 #include <iris/ngram/database.hpp>
 
 #include <format>      // IWYU pragma: export
-#include <iostream>    // IWYU pragma: export
 #include <ranges>      // IWYU pragma: export
 #include <concepts>    // IWYU pragma: export
 #include <type_traits> // IWYU pragma: export
