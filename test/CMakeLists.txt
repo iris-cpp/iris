@@ -196,6 +196,7 @@ if(PROJECT_IS_TOP_LEVEL)
             core
             type_list
             type_traits
+            functional
             narrowing
             ranges
             container_traits

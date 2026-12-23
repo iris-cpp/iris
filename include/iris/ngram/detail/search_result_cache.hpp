@@ -8,6 +8,7 @@
 #include <iris/ngram/detail/index.hpp>
 #include <iris/ngram/detail/slot.hpp>
 
+#include <iris/functional.hpp>
 #include <iris/interval.hpp>
 
 #include <span>
@@ -26,11 +27,11 @@ namespace iris::ngram::detail {
 // Galloping lower bound from the front; skipping k elements costs O(1 + log(1 + k)).
 template<class T, class U, class Proj = std::identity>
 [[nodiscard]] std::size_t lower_bound_from_front(std::span<T const> const range, U const& value, Proj proj = {})
-    noexcept(noexcept(std::invoke(proj, range[0]) < value))
+    noexcept(noexcept(iris::invoke(proj, range[0]) < value))
 {
     std::size_t lo = 0;
     std::size_t hi = 1;
-    while (hi < range.size() && std::invoke(proj, range[hi]) < value) {
+    while (hi < range.size() && iris::invoke(proj, range[hi]) < value) {
         lo = hi;
         hi *= 2;
     }

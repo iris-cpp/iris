@@ -8,10 +8,10 @@
 #include <iris/alloy/traits.hpp>
 #include <iris/alloy/tuple.hpp>
 
-#include <iris/utility.hpp>
+#include <iris/functional.hpp>
 #include <iris/type_list.hpp>
+#include <iris/type_traits.hpp>
 
-#include <functional> // std::invoke
 #include <type_traits>
 #include <utility>
 
@@ -306,21 +306,17 @@ struct for_each_impl<std::index_sequence<Is...>>
 {
     template<class Tuple, class F>
     static constexpr void apply(Tuple&& t, F&& f)
-        noexcept(std::conjunction_v<
-            std::is_nothrow_invocable<F, tuple_get_t<Is, Tuple>>...
-        >)
+        noexcept((noexcept(iris::invoke(std::declval<F>(), std::declval<tuple_get_t<Is, Tuple>>())) && ...))
     {
-        ((void)std::invoke(std::forward<F>(f), alloy::get<Is>(std::forward<Tuple>(t))), ...);
+        ((void)iris::invoke(std::forward<F>(f), alloy::get<Is>(std::forward<Tuple>(t))), ...);
     }
 
     template<class Tuple, class F>
-        requires std::invocable<F, std::integral_constant<std::size_t, 0>, tuple_get_t<0, Tuple>>
+        requires directly_invocable<F, std::integral_constant<std::size_t, 0>, tuple_get_t<0, Tuple>>
     static constexpr void apply(Tuple&& t, F&& f)
-        noexcept(std::conjunction_v<
-            std::is_nothrow_invocable<F, std::integral_constant<std::size_t, Is>, tuple_get_t<Is, Tuple>>...
-        >)
+        noexcept((is_nothrow_directly_invocable_v<F, std::integral_constant<std::size_t, Is>, tuple_get_t<Is, Tuple>> && ...))
     {
-        ((void)std::invoke(std::forward<F>(f), std::integral_constant<std::size_t, Is>{}, alloy::get<Is>(std::forward<Tuple>(t))), ...);
+        ((void)std::forward<F>(f)(std::integral_constant<std::size_t, Is>{}, alloy::get<Is>(std::forward<Tuple>(t))), ...);
     }
 };
 
@@ -374,13 +370,13 @@ namespace detail {
 
 template<class Tuple, class F>
 concept invocable_with_index =
-    std::invocable<F, std::integral_constant<std::size_t, 0>, tuple_get_t<0, Tuple>>;
+    directly_invocable<F, std::integral_constant<std::size_t, 0>, tuple_get_t<0, Tuple>>;
 
 template<class Tuple, class F>
 struct visit_at_return_type
 {
     using type = decltype(
-        std::invoke(std::declval<F>(), std::declval<tuple_get_t<0, Tuple>>())
+        iris::invoke(std::declval<F>(), std::declval<tuple_get_t<0, Tuple>>())
     );
 };
 
@@ -389,7 +385,7 @@ template<class Tuple, class F>
 struct visit_at_return_type<Tuple, F>
 {
     using type = decltype(
-        std::invoke(std::declval<F>(), std::declval<std::integral_constant<std::size_t, 0>>(), std::declval<tuple_get_t<0, Tuple>>())
+        std::declval<F>()(std::declval<std::integral_constant<std::size_t, 0>>(), std::declval<tuple_get_t<0, Tuple>>())
     );
 };
 
@@ -397,7 +393,7 @@ template<class Tuple, std::size_t I, class F>
 struct visit_at_noexcept_impl
 {
     static constexpr bool value = noexcept(
-        std::invoke(std::declval<F>(), std::declval<tuple_get_t<I, Tuple>>())
+        iris::invoke(std::declval<F>(), std::declval<tuple_get_t<I, Tuple>>())
     );
 };
 
@@ -406,7 +402,7 @@ template<class Tuple, std::size_t I, class F>
 struct visit_at_noexcept_impl<Tuple, I, F>
 {
     static constexpr bool value = noexcept(
-        std::invoke(std::declval<F>(), std::declval<std::integral_constant<std::size_t, I>>(), std::declval<tuple_get_t<I, Tuple>>())
+        std::declval<F>()(std::declval<std::integral_constant<std::size_t, I>>(), std::declval<tuple_get_t<I, Tuple>>())
     );
 };
 
@@ -437,10 +433,10 @@ visit_at(std::size_t const i, F&& f, Tuple&& tup)
     return iris::invoke_with_index<tuple_size_v<Tuple>>(
         i,
         [&]<std::size_t I>(std::integral_constant<std::size_t, I>) constexpr
-            noexcept(noexcept(std::invoke(std::declval<F>(), std::declval<detail::tuple_get_t<I, Tuple>>())))
+            noexcept(noexcept(iris::invoke(std::declval<F>(), std::declval<detail::tuple_get_t<I, Tuple>>())))
             -> detail::visit_at_return_type<Tuple, F>::type
         {
-            return std::invoke(std::forward<F>(f), alloy::get<I>(std::forward<Tuple>(tup)));
+            return iris::invoke(std::forward<F>(f), alloy::get<I>(std::forward<Tuple>(tup)));
         }
     );
 }
@@ -455,10 +451,10 @@ visit_at(std::size_t const i, F&& f, Tuple&& tup)
     return iris::invoke_with_index<tuple_size_v<Tuple>>(
         i,
         [&]<std::size_t I>(std::integral_constant<std::size_t, I>) constexpr
-            noexcept(noexcept(std::invoke(std::declval<F>(), std::declval<std::integral_constant<std::size_t, I>>(), std::declval<detail::tuple_get_t<I, Tuple>>())))
+            noexcept(noexcept(std::declval<F>()(std::declval<std::integral_constant<std::size_t, I>>(), std::declval<detail::tuple_get_t<I, Tuple>>())))
             -> detail::visit_at_return_type<Tuple, F>::type
         {
-            return std::invoke(std::forward<F>(f), std::integral_constant<std::size_t, I>{}, alloy::get<I>(std::forward<Tuple>(tup)));
+            return std::forward<F>(f)(std::integral_constant<std::size_t, I>{}, alloy::get<I>(std::forward<Tuple>(tup)));
         }
     );
 }
