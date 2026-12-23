@@ -3,9 +3,12 @@
 #include "iris_test.hpp"
 
 #include <iris/enum/enum.hpp>
-#include <iris/enum/io.hpp>
+#include <iris/enum/format.hpp>
+#include <iris/enum/ostream.hpp>
 
 #include <algorithm>
+#include <format>
+#include <sstream>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -167,4 +170,46 @@ TEST_CASE("enum: flags")
         iris::each_bit(static_cast<SpellType>(static_cast<std::underlying_type_t<SpellType>>(-1))),
         std::vector{SpellType::ATTR_FIRE, SpellType::ATTR_WATER, SpellType::ATTR_THUNDER}
     ));
+}
+
+namespace named_enum {
+
+enum class Color : unsigned { RED, GREEN };
+
+[[nodiscard]] constexpr std::string_view to_string(Color const color) noexcept
+{
+    return color == Color::RED ? "RED" : "GREEN";
+}
+
+} // named_enum
+
+template<>
+struct iris::enum_traits<named_enum::Color> {};
+
+TEST_CASE("enum: format")
+{
+    STATIC_CHECK(!std::formattable<PlainScopedEnum, char>);
+
+    CHECK(std::format("{}", Enum_2_4{3}) == "3");
+    CHECK(std::format("{:>3}", Enum_2_4{3}) == "  3");
+    CHECK(std::format(L"{}", Enum_2_4{3}) == L"3");
+
+    CHECK(std::format("{}", named_enum::Color::GREEN) == "GREEN");
+    CHECK(std::format("{:>6}", named_enum::Color::GREEN) == " GREEN");
+}
+
+TEST_CASE("enum: ostream")
+{
+    using namespace iris::enum_operators;
+
+    {
+        std::ostringstream oss;
+        oss << Enum_2_4{3};
+        CHECK(oss.str() == "3");
+    }
+    {
+        std::ostringstream oss;
+        oss << named_enum::Color::GREEN;
+        CHECK(oss.str() == "GREEN");
+    }
 }

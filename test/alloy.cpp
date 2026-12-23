@@ -8,11 +8,14 @@
 #include <iris/alloy/adapted/std_pair.hpp>
 
 #include <iris/alloy/adapt.hpp>
-#include <iris/alloy/io.hpp>
+#include <iris/alloy/format.hpp>
+#include <iris/alloy/ostream.hpp>
 #include <iris/alloy/tuple.hpp>
 #include <iris/alloy/utility.hpp>
 
 #include <concepts>
+#include <format>
+#include <sstream>
 
 namespace alloy = iris::alloy;
 
@@ -521,7 +524,30 @@ TEST_CASE("utility")
     }
 }
 
-TEST_CASE("io")
+TEST_CASE("format")
+{
+    {
+        STATIC_CHECK(std::formattable<alloy::tuple<int>, char>);
+        STATIC_CHECK(std::formattable<alloy::tuple<int>, wchar_t>);
+
+        struct NotFormattable {};
+        STATIC_CHECK(!std::formattable<alloy::tuple<NotFormattable>, char>);
+        STATIC_CHECK(!std::formattable<alloy::tuple<int, NotFormattable>, char>);
+    }
+
+    CHECK(std::format("{}", alloy::tuple<>()) == "()");
+    CHECK(std::format("{}", alloy::tuple<int>(42)) == "(42)");
+    CHECK(std::format("{}", alloy::tuple<int, double>(42, 3.14)) == "(42, 3.14)");
+    CHECK(std::format("{}", alloy::tuple<int, alloy::tuple<int, double>>(1, alloy::tuple<int, double>(42, 3.14))) == "(1, (42, 3.14))");
+    CHECK(std::format(L"{}", alloy::tuple<int, double>(42, 3.14)) == L"(42, 3.14)");
+
+    {
+        alloy::tuple<int, double> tuple(42, 3.14);
+        CHECK(std::format("{}", alloy::tuple_ref(tuple)) == "(42, 3.14)");
+    }
+}
+
+TEST_CASE("ostream")
 {
     {
         STATIC_CHECK(iris::req::ADL_ostreamable_v<alloy::tuple<int>>);

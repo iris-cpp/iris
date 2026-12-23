@@ -3,4 +3,6 @@
 .DS_Store
 /build*/
 
+include/iris/alloy/detail/preprocessed/temp.hpp
+include/iris/alloy/detail/preprocessed/temp2.hpp
 include/iris/alloy/detail/preprocessed/tuple_impl.hpp
