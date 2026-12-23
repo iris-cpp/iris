@@ -44,6 +44,9 @@ class tuple_impl;
 template<>
 class tuple_impl<>
 {
+    template<class... Us>
+    friend class tuple_impl;
+
     template<class... Us, class... Vs>
         requires tuple_all_elements_have_equality_operator<tuple<Us...>, tuple<Vs...>>
     friend constexpr bool alloy::operator==(tuple<Us...> const& a, tuple<Vs...> const& b)
@@ -60,6 +63,12 @@ public:
     tuple_impl(tuple_impl&&) = default;
 
     constexpr tuple_impl(value_initialize_t) noexcept {}
+
+    tuple_impl& operator=(tuple_impl const&) = default;
+
+    tuple_impl& operator=(tuple_impl&&) = default;
+
+    constexpr void swap(tuple_impl&) noexcept {}
 };
 
 #define IRIS_ALLOY_TUPLE_LIMIT 32
@@ -113,10 +122,6 @@ public:
 
 #define IRIS_ALLOY_DETAIL_ASSIGN(n, other) \
     IRIS_PP_CAT(IRIS_ALLOY_DETAIL_MEMBER_PREFIX, n) = other.IRIS_PP_CAT(IRIS_ALLOY_DETAIL_MEMBER_PREFIX, n);
-
-#define IRIS_ALLOY_DETAIL_ASSIGN_ASSIGN(n, data) \
-    IRIS_PP_CAT(IRIS_ALLOY_DETAIL_MEMBER_PREFIX, n) = \
-        static_cast<IRIS_PP_CAT(IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2, n)&&>(IRIS_PP_CAT(IRIS_ALLOY_DETAIL_FUNCTION_PARAM_2, n));
 
 #define IRIS_ALLOY_DETAIL_ASSIGN_GET(n, other) \
     IRIS_PP_CAT(IRIS_ALLOY_DETAIL_MEMBER_PREFIX, n) = alloy::get<n>(static_cast<decltype(other)>(other));
@@ -303,18 +308,12 @@ class tuple_impl<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ARGS, 
 private:
     template<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_TEMPLATE_PARAMS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2),
              class... Us>
-    constexpr void assign(IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_FWD_PARAMS, ), Us&&... us)
-    {
-        IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ASSIGN_ASSIGN, )
-        rest.assign(static_cast<Us&&>(us)...);
-    }
-
-    template<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_TEMPLATE_PARAMS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2)>
     constexpr bool equal_to(tuple_impl<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ARGS,
-                                                       IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2)> const& other) const
-         noexcept(std::conjunction_v<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_NOTHROW_EQUALITY_COMPARABLE, )>) \
+                                                       IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2), Us...> const& other) const
+         noexcept(std::conjunction_v<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_NOTHROW_EQUALITY_COMPARABLE, ),
+                                     is_nothrow_equality_comparable<Ts, Us>...>)
     {
-        return IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_EQUAL_TO, other) && rest == other.rest;
+        return IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_EQUAL_TO, other) && rest.equal_to(other.rest);
     }
 
 public:
@@ -401,8 +400,8 @@ public:
     template<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_TEMPLATE_PARAMS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2),
              class... Us>
     constexpr tuple_impl& operator=(
-        tuple_impl<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ARGS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2)> const& other)
-        noexcept(std::conjunction_v<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_NOTHROW_ASSIGNABLE, &&),
+        tuple_impl<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ARGS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2), Us...> const& other)
+        noexcept(std::conjunction_v<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_NOTHROW_ASSIGNABLE, const&),
                                     std::is_nothrow_assignable<Ts&, Us const&>...>)
     {
         IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ASSIGN, other)
@@ -413,7 +412,7 @@ public:
     template<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_TEMPLATE_PARAMS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2),
              class... Us>
     constexpr tuple_impl&
-    operator=(tuple_impl<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ARGS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2)>&& other)
+    operator=(tuple_impl<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ARGS, IRIS_ALLOY_DETAIL_TEMPLATE_PARAM_2), Us...>&& other)
         noexcept(std::conjunction_v<IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_NOTHROW_ASSIGNABLE, &&),
                                     std::is_nothrow_assignable<Ts&, Us&&>...>)
     {
@@ -425,7 +424,12 @@ public:
     template<class UTuple>
     constexpr tuple_impl& operator=(UTuple&& other)
     {
-        [&, this]<std::size_t... Is>(std::index_sequence<Is...>) { assign(alloy::get<Is>(static_cast<UTuple&&>(other))...); }(std::index_sequence_for<Ts...>{});
+        IRIS_PP_REPEAT(IRIS_ALLOY_TUPLE_LIMIT, IRIS_ALLOY_DETAIL_ASSIGN_GET, other)
+        if constexpr (sizeof...(Ts) > 0) {
+            [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+                ((rest.template get<Is>() = alloy::get<IRIS_ALLOY_TUPLE_LIMIT + Is>(static_cast<UTuple&&>(other))), ...);
+            }(std::index_sequence_for<Ts...>{});
+        }
         return *this;
     }
 

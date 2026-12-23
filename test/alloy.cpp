@@ -16,6 +16,9 @@
 #include <concepts>
 #include <format>
 #include <sstream>
+#include <stdexcept>
+#include <tuple>
+#include <utility>
 
 namespace alloy = iris::alloy;
 
@@ -435,6 +438,134 @@ TEST_CASE("tuple")
 
     STATIC_CHECK(!std::is_constructible_v<alloy::tuple<double const&, int const&>, AdaptedStruct>);
 #endif
+}
+
+TEST_CASE("empty tuple")
+{
+    alloy::tuple<> a, b;
+    a = b;
+    a = std::move(b);
+    a.swap(b);
+    swap(a, b);
+    CHECK(a == b);
+}
+
+namespace {
+
+template<class T, std::size_t... Is>
+constexpr auto make_iota_tuple(T first, std::index_sequence<Is...>)
+{
+    return alloy::tuple{(first + static_cast<T>(Is))...};
+}
+
+template<class Tuple>
+constexpr bool is_iota_tuple(Tuple const& t, int first)
+{
+    return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+        return ((alloy::get<Is>(t) == first + static_cast<int>(Is)) && ...);
+    }(std::make_index_sequence<alloy::tuple_size_v<Tuple>>{});
+}
+
+struct ThrowingCopyAssign
+{
+    ThrowingCopyAssign& operator=(int const& value)
+    {
+        if (value == 0) throw std::runtime_error{"copy"};
+        return *this;
+    }
+
+    ThrowingCopyAssign& operator=(int&&) noexcept { return *this; }
+};
+
+template<class T, std::size_t>
+using repeat_t = T;
+
+template<std::size_t N>
+void test_many_elements()
+{
+    using Seq = std::make_index_sequence<N>;
+    using IntTuple = decltype(make_iota_tuple(0, Seq{}));
+    using LongTuple = decltype(make_iota_tuple(0LL, Seq{}));
+    STATIC_CHECK(alloy::tuple_size_v<IntTuple> == N);
+
+    {
+        auto const a = make_iota_tuple(0, Seq{});
+        STATIC_CHECK(noexcept(a == a));
+        CHECK(a == make_iota_tuple(0, Seq{}));
+        CHECK(a == make_iota_tuple(0LL, Seq{}));
+
+        auto first_differs = a;
+        alloy::get<0>(first_differs) = -1;
+        CHECK(!(a == first_differs));
+
+        auto last_differs = a;
+        alloy::get<N - 1>(last_differs) = -1;
+        CHECK(!(a == last_differs));
+    }
+
+    {
+        auto a = make_iota_tuple(0, Seq{});
+        auto const b = make_iota_tuple(100, Seq{});
+        a = b;
+        CHECK(is_iota_tuple(a, 100));
+        a = make_iota_tuple(200, Seq{});
+        CHECK(is_iota_tuple(a, 200));
+    }
+
+    {
+        STATIC_CHECK(std::is_nothrow_assignable_v<LongTuple&, IntTuple const&>);
+        STATIC_CHECK(std::is_nothrow_assignable_v<LongTuple&, IntTuple&&>);
+
+        auto a = make_iota_tuple(0LL, Seq{});
+        auto const b = make_iota_tuple(100, Seq{});
+        a = b;
+        CHECK(is_iota_tuple(a, 100));
+        a = make_iota_tuple(200, Seq{});
+        CHECK(is_iota_tuple(a, 200));
+    }
+
+    [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+        alloy::tuple<repeat_t<ThrowingCopyAssign, Is>...> throwing;
+        auto ints = make_iota_tuple(0, Seq{});
+        CHECK_THROWS_AS(throwing = std::as_const(ints), std::runtime_error);
+        CHECK_NOTHROW(throwing = std::move(ints));
+
+        auto a = make_iota_tuple(0, Seq{});
+        std::tuple const b{(100 + static_cast<int>(Is))...};
+        a = b;
+        CHECK(is_iota_tuple(a, 100));
+        a = std::tuple{(200 + static_cast<int>(Is))...};
+        CHECK(is_iota_tuple(a, 200));
+    }(Seq{});
+
+    {
+        auto a = make_iota_tuple(0, Seq{});
+        auto b = make_iota_tuple(100, Seq{});
+        a.swap(b);
+        CHECK(is_iota_tuple(a, 100));
+        CHECK(is_iota_tuple(b, 0));
+        swap(a, b);
+        CHECK(is_iota_tuple(a, 0));
+        CHECK(is_iota_tuple(b, 100));
+    }
+
+    {
+        auto a = make_iota_tuple(100, Seq{});
+        CHECK(is_iota_tuple(LongTuple(a), 100));
+        CHECK(is_iota_tuple(LongTuple(std::as_const(a)), 100));
+        CHECK(is_iota_tuple(LongTuple(std::move(a)), 100));
+    }
+}
+
+} // anonymous
+
+TEST_CASE("tuple with many elements")
+{
+    test_many_elements<31>();
+    test_many_elements<32>();
+    test_many_elements<33>();
+    test_many_elements<64>();
+    test_many_elements<65>();
 }
 
 TEST_CASE("utility")

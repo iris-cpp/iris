@@ -40,5 +40,37 @@
 #define IRIS_ZZ_PP_BOOL_I_30 1
 #define IRIS_ZZ_PP_BOOL_I_31 1
 #define IRIS_ZZ_PP_BOOL_I_32 1
+#define IRIS_ZZ_PP_BOOL_I_33 1
+#define IRIS_ZZ_PP_BOOL_I_34 1
+#define IRIS_ZZ_PP_BOOL_I_35 1
+#define IRIS_ZZ_PP_BOOL_I_36 1
+#define IRIS_ZZ_PP_BOOL_I_37 1
+#define IRIS_ZZ_PP_BOOL_I_38 1
+#define IRIS_ZZ_PP_BOOL_I_39 1
+#define IRIS_ZZ_PP_BOOL_I_40 1
+#define IRIS_ZZ_PP_BOOL_I_41 1
+#define IRIS_ZZ_PP_BOOL_I_42 1
+#define IRIS_ZZ_PP_BOOL_I_43 1
+#define IRIS_ZZ_PP_BOOL_I_44 1
+#define IRIS_ZZ_PP_BOOL_I_45 1
+#define IRIS_ZZ_PP_BOOL_I_46 1
+#define IRIS_ZZ_PP_BOOL_I_47 1
+#define IRIS_ZZ_PP_BOOL_I_48 1
+#define IRIS_ZZ_PP_BOOL_I_49 1
+#define IRIS_ZZ_PP_BOOL_I_50 1
+#define IRIS_ZZ_PP_BOOL_I_51 1
+#define IRIS_ZZ_PP_BOOL_I_52 1
+#define IRIS_ZZ_PP_BOOL_I_53 1
+#define IRIS_ZZ_PP_BOOL_I_54 1
+#define IRIS_ZZ_PP_BOOL_I_55 1
+#define IRIS_ZZ_PP_BOOL_I_56 1
+#define IRIS_ZZ_PP_BOOL_I_57 1
+#define IRIS_ZZ_PP_BOOL_I_58 1
+#define IRIS_ZZ_PP_BOOL_I_59 1
+#define IRIS_ZZ_PP_BOOL_I_60 1
+#define IRIS_ZZ_PP_BOOL_I_61 1
+#define IRIS_ZZ_PP_BOOL_I_62 1
+#define IRIS_ZZ_PP_BOOL_I_63 1
+#define IRIS_ZZ_PP_BOOL_I_64 1
 
 #endif
