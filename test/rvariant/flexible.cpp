@@ -421,17 +421,17 @@ TEST_CASE("flexible move assignment", "[flexible]")
 
 TEST_CASE("subset", "[flexible]")
 {
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<int, float>>(0) == 0);
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<int, float>>(1) == 1);
+    STATIC_CHECK(iris::rvariant<int, float>{42}.subset<int, float>().index() == 0);
+    STATIC_CHECK(iris::rvariant<int, float>{3.14f}.subset<int, float>().index() == 1);
 
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<float, int>>(0) == 1);
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<float, int>>(1) == 0);
+    STATIC_CHECK(iris::rvariant<int, float>{42}.subset<float, int>().index() == 1);
+    STATIC_CHECK(iris::rvariant<int, float>{3.14f}.subset<float, int>().index() == 0);
 
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<int, float, double>>(0) == 0);
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<int, float, double>>(1) == 1);
+    STATIC_CHECK(iris::rvariant<int, float, double>{42}.subset<int, float>().index() == 0);
+    STATIC_CHECK(iris::rvariant<int, float, double>{3.14f}.subset<int, float>().index() == 1);
 
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<float, double, int>>(0) == 2);
-    STATIC_REQUIRE(iris::detail::subset_reindex<iris::rvariant<int, float>, iris::rvariant<float, double, int>>(1) == 0);
+    STATIC_CHECK(iris::rvariant<float, double, int>{42}.subset<int, float>().index() == 0);
+    STATIC_CHECK(iris::rvariant<float, double, int>{3.14f}.subset<int, float>().index() == 1);
 
     {
         iris::rvariant<int> a{42};
