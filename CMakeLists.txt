@@ -296,9 +296,8 @@ endif()
 list(APPEND IRIS_HEADERS ${PROJECT_SOURCE_DIR}/include/iris/alloy/detail/preprocessed/tuple_impl.hpp)
 list(REMOVE_DUPLICATES IRIS_HEADERS)
 
-target_sources(iris PRIVATE FILE_SET HEADERS TYPE HEADERS FILES ${IRIS_HEADERS})
+target_sources(iris PUBLIC FILE_SET HEADERS TYPE HEADERS BASE_DIRS ${PROJECT_SOURCE_DIR}/include FILES ${IRIS_HEADERS})
 source_group(TREE ${PROJECT_SOURCE_DIR}/include/iris PREFIX iris FILES ${IRIS_HEADERS})
-target_include_directories(iris INTERFACE ${PROJECT_SOURCE_DIR}/include)
 
 
 # -----------------------------------------------------------------
