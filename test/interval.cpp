@@ -582,6 +582,42 @@ struct ElementIndex : iris::strong_index<ElementIndex, std::uint32_t>
     using strong_index::strong_index;
 };
 
+struct OtherIndex : iris::strong_index<OtherIndex, std::uint32_t>
+{
+    using strong_index::strong_index;
+};
+
+template<class IntervalT, class OtherT>
+concept intersects_callable_with = requires(IntervalT const iv, OtherT const other) { iv.intersects(other); };
+
+template<class IntervalT, class R>
+concept within_callable_with = requires(IntervalT const iv, R const& r) { iv.within(r); };
+
+template<class IntervalT, class R>
+concept as_subview_of_callable_with = requires(IntervalT const iv, R const& r) { iv.as_subview_of(r); };
+
+TEST_CASE("interval: strong_index type safety")
+{
+    using IV = interval<ElementIndex>;
+    using ElementVector = iris::typed_index_vector<ElementIndex, int>;
+    using OtherVector = iris::typed_index_vector<OtherIndex, int>;
+
+    STATIC_CHECK(intersects_callable_with<IV, IV>);
+    STATIC_CHECK(!intersects_callable_with<IV, interval<OtherIndex>>);
+    STATIC_CHECK(!intersects_callable_with<IV, interval<int>>);
+    STATIC_CHECK(!intersects_callable_with<interval<int>, IV>);
+
+    STATIC_CHECK(within_callable_with<IV, ElementVector>);
+    STATIC_CHECK(!within_callable_with<IV, OtherVector>);
+    STATIC_CHECK(!within_callable_with<IV, std::vector<int>>);
+    STATIC_CHECK(!within_callable_with<IV, std::string>);
+
+    STATIC_CHECK(as_subview_of_callable_with<IV, ElementVector>);
+    STATIC_CHECK(!as_subview_of_callable_with<IV, OtherVector>);
+    STATIC_CHECK(!as_subview_of_callable_with<IV, std::vector<int>>);
+    STATIC_CHECK(!as_subview_of_callable_with<IV, std::string>);
+}
+
 TEST_CASE("interval: strong_index")
 {
     using IV = interval<ElementIndex>;

@@ -299,15 +299,17 @@ public:
         return std::views::iota(IndexT{}, this->next_index());
     }
 
-    [[nodiscard]] constexpr auto indexed() noexcept
+    [[nodiscard]] constexpr auto indexed() & noexcept
     {
         return typed_index_vector::make_indexed_view(base_.begin(), base_.end());
     }
 
-    [[nodiscard]] constexpr auto indexed() const noexcept
+    [[nodiscard]] constexpr auto indexed() const& noexcept
     {
         return typed_index_vector::make_indexed_view(base_.begin(), base_.end());
     }
+
+    constexpr void indexed() const&& = delete;
 
     [[nodiscard]] constexpr T* data() noexcept { return base_.data(); }
     [[nodiscard]] constexpr T const* data() const noexcept { return base_.data(); }
