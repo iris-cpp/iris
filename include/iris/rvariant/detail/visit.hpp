@@ -340,7 +340,7 @@ struct visit_R_check_impl<R, Visitor, type_list<Args...>>
     // In case of `accepts_all_alternatives == false`, this
     // intentionally reports false-positive `true` to avoid
     // two `static_assert` errors.
-    static constexpr bool return_type_convertible_to_R = iris::detail::invoke_convertible<
+    static constexpr bool return_type_convertible_to_R = iris::invoke_convertible<
         typename std::conditional_t<
             accepts_all_alternatives,
             std::invoke_result<Visitor, Args...>,

@@ -592,19 +592,23 @@ concept conversion_selects = requires {
 
 // ----------------------------------------------
 
-namespace detail {
-
-// The conversion part of INVOKE<R>: `To` is cv void, or VAL<From> can be
-// implicitly converted to `To` without binding a reference to a temporary.
+// The conversion in INVOKE<R>
+// https://eel.is/c++draft/func.require
 template<class From, class To>
 concept invoke_convertible =
-    std::is_void_v<To> ||
+    (std::is_void_v<To> && requires { (void)iris::declval_exact<From>(); }) ||
     requires {
         iris::copy_initialize<To>(iris::declval_exact<From>());
         requires !std::reference_converts_from_temporary_v<To, From>;
     };
 
-} // detail
+template<class From, class To>
+concept nothrow_invoke_convertible =
+    invoke_convertible<From, To> &&
+    (
+        (std::is_void_v<To> && noexcept((void)iris::declval_exact<From>())) ||
+        noexcept(iris::copy_initialize<To>(iris::declval_exact<From>()))
+    );
 
 template<class F, class... Args>
 concept directly_invocable = requires(F&& f, Args&&... args) {
@@ -626,7 +630,7 @@ using directly_invoke_result_t = directly_invoke_result<F, Args...>::type;
 template<class R, class F, class... Args>
 concept directly_invocable_r =
     directly_invocable<F, Args...> &&
-    detail::invoke_convertible<decltype(std::declval<F>()(std::declval<Args>()...)), R>;
+    invoke_convertible<decltype(std::declval<F>()(std::declval<Args>()...)), R>;
 
 template<class F, class... Args>
 struct is_directly_invocable : std::bool_constant<directly_invocable<F, Args...>> {};
@@ -648,22 +652,10 @@ template<class F, class... Args>
 inline constexpr bool is_nothrow_directly_invocable_v = is_nothrow_directly_invocable<F, Args...>::value;
 
 template<class R, class F, class... Args>
-struct is_nothrow_directly_invocable_r : std::false_type {};
-
-template<class R, class F, class... Args>
-    requires std::is_void_v<R>
-struct is_nothrow_directly_invocable_r<R, F, Args...>
-    : is_nothrow_directly_invocable<F, Args...>
-{};
-
-template<class R, class F, class... Args>
-    requires
-        (!std::is_void_v<R>) && directly_invocable_r<R, F, Args...> &&
-        requires(F&& f, Args&&... args) {
-            { iris::copy_initialize<R>(static_cast<F&&>(f)(static_cast<Args&&>(args)...)) } noexcept;
-        }
-struct is_nothrow_directly_invocable_r<R, F, Args...>
-    : std::true_type
+struct is_nothrow_directly_invocable_r
+    : std::bool_constant<requires(F&& f, Args&&... args) {
+        { static_cast<F&&>(f)(static_cast<Args&&>(args)...) } noexcept -> nothrow_invoke_convertible<R>;
+    }>
 {};
 
 template<class R, class F, class... Args>
