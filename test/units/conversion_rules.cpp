@@ -14,6 +14,7 @@
 #include <type_traits>
 
 #include <cstddef> // IWYU pragma: keep
+#include <cstdint>
 
 using iris::units::quantity_cast;
 
@@ -34,6 +35,14 @@ struct Tick final : iris::units::quantity<T>
 };
 IRIS_UNITS_QUANTITY(, Tick);
 
+template<class T, class RatioT>
+    requires (sizeof(T) <= 4)
+struct Altitude final : iris::units::ratio_quantity<T, RatioT>
+{
+    using iris::units::ratio_quantity<T, RatioT>::ratio_quantity;
+};
+IRIS_UNITS_RATIO_QUANTITY(, Altitude);
+
 template<class T>
 using limits = std::numeric_limits<T>;
 
@@ -42,9 +51,6 @@ concept explicitly_convertible_to = std::constructible_from<To, From>;
 
 template<class From, class To>
 concept brace_convertible_to = requires(From from) { To{from}; };
-
-template<class A, class B>
-concept has_common_unit = requires { typename iris::units::common_unit_t<A, B>; };
 
 template<auto From, class To>
 concept constant_brace_convertible_to = requires { typename std::bool_constant<(static_cast<void>(To{From}), true)>; };
@@ -81,6 +87,12 @@ concept constant_multipliable = requires { typename std::bool_constant<(static_c
 
 template<auto A, auto B>
 concept constant_divisible = requires { typename std::bool_constant<(static_cast<void>(A / B), true)>; };
+
+template<auto A, auto B>
+concept constant_has_modulo = requires { typename std::bool_constant<(static_cast<void>(A % B), true)>; };
+
+template<auto Q>
+concept constant_has_abs = requires { typename std::bool_constant<(static_cast<void>(abs(Q)), true)>; };
 
 template<auto A, auto B, class Comp>
 concept constant_has_min = requires { typename std::bool_constant<(static_cast<void>(iris::units::min(A, B, Comp{})), true)>; };
@@ -187,6 +199,8 @@ TEST_CASE("quantity_cast: truncation", "[units][conversion_rules]")
     STATIC_CHECK(quantity_cast<kilometer<int>>(1'999_m) == kilometer<int>{1});
     STATIC_CHECK(quantity_cast<kilometer<int>>(-1'999_m) == kilometer<int>{-1});
     STATIC_CHECK(quantity_cast<kilometer<int>>(nanometer<int>{2'000'000'000}) == kilometer<int>{0});
+    STATIC_CHECK(quantity_cast<int, std::kilo>(-1'999.0_m) == kilometer<int>{-1});
+    STATIC_CHECK(quantity_cast<double, std::kilo>(1'500_m) == 1.5_km);
 }
 
 TEST_CASE("quantity_cast: signedness", "[units][conversion_rules]")
@@ -215,6 +229,14 @@ TEST_CASE("quantity_cast: out of range", "[units][conversion_rules]")
     STATIC_CHECK(!constant_castable<kilometer<unsigned>, -1'000_m>);
 }
 
+TEST_CASE("quantity_cast: from float", "[units][conversion_rules]")
+{
+    STATIC_CHECK(quantity_cast<nanometer<long long>>(kilometer<float>{1.0f}) == 1'000'000'000'000_nm);
+
+    STATIC_CHECK(constant_castable<meter<int>, meter<float, std::ratio<2'147'483'647>>{1.0f}>);
+    STATIC_CHECK(!constant_castable<meter<int>, meter<float, std::ratio<2'147'483'649>>{-1.0f}>);
+}
+
 // ---------------------------------------------------
 
 TEST_CASE("common type: same ratio", "[units][conversion_rules]")
@@ -228,6 +250,9 @@ TEST_CASE("common type: same ratio", "[units][conversion_rules]")
     STATIC_CHECK(std::same_as<std::common_type_t<Tick<unsigned char>, Tick<unsigned short>>, Tick<unsigned>>);
 
     STATIC_CHECK(std::same_as<std::common_type_t<meter<int>, meter<int, std::ratio<2, 2>>>, meter<int>>);
+
+    STATIC_CHECK(std::common_with<Tick<int>, Tick<long long>>);
+    STATIC_CHECK(std::common_with<Tick<unsigned char>, Tick<unsigned short>>);
 }
 
 TEST_CASE("common type: different ratios", "[units][conversion_rules]")
@@ -243,6 +268,19 @@ TEST_CASE("common type: different ratios", "[units][conversion_rules]")
         std::common_type_t<kilometer<int>, mile<int>>,
         meter<long long, std::ratio<8, 125>>
     >);
+
+    STATIC_CHECK(std::same_as<std::common_type_t<kilometer<std::int64_t>, meter<int>>, meter<std::int64_t>>);
+    STATIC_CHECK(std::same_as<std::common_type_t<kilometer<std::uint64_t>, meter<unsigned>>, meter<std::uint64_t>>);
+}
+
+TEST_CASE("common type: widened type not supported by the unit", "[units][conversion_rules]")
+{
+    using A = Altitude<int, std::ratio<1>>;
+    using B = Altitude<int, std::kilo>;
+    STATIC_CHECK(std::convertible_to<B, A>);
+    STATIC_CHECK(!has_common_type<A, B>);
+    STATIC_CHECK(!has_plus<A, B>);
+    STATIC_CHECK(!has_less<A, B>);
 }
 
 TEST_CASE("common type: mixed signedness", "[units][conversion_rules]")
@@ -250,7 +288,6 @@ TEST_CASE("common type: mixed signedness", "[units][conversion_rules]")
     STATIC_CHECK(!has_common_type<Tick<int>, Tick<unsigned>>);
     STATIC_CHECK(!has_common_type<Tick<unsigned>, Tick<long long>>);
     STATIC_CHECK(!has_common_type<kilometer<int>, meter<unsigned>>);
-    STATIC_CHECK(!has_common_unit<Tick<int>, Tick<unsigned>>);
     STATIC_CHECK(std::same_as<std::common_type_t<Tick<unsigned>, Tick<double>>, Tick<double>>);
 
     STATIC_CHECK(!has_equal<Tick<int>, Tick<unsigned>>);
@@ -265,9 +302,7 @@ TEST_CASE("common type: mixed signedness", "[units][conversion_rules]")
     STATIC_CHECK(!has_midpoint<Tick<int>, Tick<unsigned>>);
 
     STATIC_CHECK(!has_clamp<Tick<int>, Tick<int>, Tick<unsigned>>);
-    STATIC_CHECK(!has_clamp<Tick<double>, Tick<int>, Tick<unsigned>>);
-    STATIC_CHECK(!has_clamp<Tick<int>, Tick<double>, Tick<unsigned>>);
-    STATIC_CHECK(!has_clamp<Tick<int>, Tick<unsigned>, Tick<double>>);
+    STATIC_CHECK(!has_clamp<Tick<int>, Tick<unsigned>, Tick<unsigned>>);
 }
 
 TEST_CASE("factor not representable by std::ratio", "[units][conversion_rules]")
@@ -275,6 +310,7 @@ TEST_CASE("factor not representable by std::ratio", "[units][conversion_rules]")
     STATIC_CHECK(!explicitly_convertible_to<meter<double, std::exa>, meter<double, std::atto>>);
     STATIC_CHECK(!has_quantity_cast<meter<double, std::atto>, meter<double, std::exa>>);
     STATIC_CHECK(!has_common_type<meter<double, std::exa>, meter<double, std::atto>>);
+    STATIC_CHECK(!has_common_type<meter<int, std::exa>, meter<int, std::atto>>);
     STATIC_CHECK(!has_equal<meter<double, std::exa>, meter<double, std::atto>>);
 }
 
@@ -373,6 +409,10 @@ TEST_CASE("division / modulo: exact if the result is representable", "[units][co
     STATIC_CHECK(-10'000'000_km % 7_nm == -3_nm);
     STATIC_CHECK(5_nm % 10'000'000_km == 5_nm);
 
+    STATIC_CHECK(kilometer<long long>{8'046'720'000'000'000'001} / mile<long long>{5'000'000'000'000'000'000} == 1);
+    STATIC_CHECK(kilometer<long long>{8'046'720'000'000'000'001} % mile<long long>{5'000'000'000'000'000'000} == 1_km);
+    STATIC_CHECK(kilometer<long long>{-8'046'720'000'000'000'001} % mile<long long>{5'000'000'000'000'000'000} == -1_km);
+
     STATIC_CHECK(limits<Tick<int>>::min() % Tick<int>{-1} == Tick<int>{0});
     STATIC_CHECK(limits<Tick<int>>::min() % -1 == Tick<int>{0});
 }
@@ -390,8 +430,13 @@ TEST_CASE("min / max / clamp", "[units][conversion_rules]")
         millimeter<double>
     >);
 
+    STATIC_CHECK(std::same_as<decltype(iris::units::clamp(Tick<double>{}, Tick<int>{}, Tick<unsigned>{})), Tick<double>>);
+    STATIC_CHECK(std::same_as<decltype(iris::units::clamp(Tick<int>{}, Tick<double>{}, Tick<unsigned>{})), Tick<double>>);
+    STATIC_CHECK(std::same_as<decltype(iris::units::clamp(Tick<int>{}, Tick<unsigned>{}, Tick<double>{})), Tick<double>>);
+
     STATIC_CHECK(iris::units::min(1_km, 999_m) == 999_m);
     STATIC_CHECK(iris::units::max(1_km, 999_m) == 1_km);
+    STATIC_CHECK(iris::units::clamp(Tick<int>{-1}, Tick<unsigned>{0}, Tick<double>{1.5}) == Tick<double>{0.0});
     STATIC_CHECK(iris::units::clamp(2_km, 0_mm, 1.5_m) == 1.5_m);
 
     // 16'777'217 is not representable in `float`
@@ -467,6 +512,8 @@ TEST_CASE("arithmetic: result out of range", "[units][conversion_rules]")
     STATIC_CHECK(!constant_incrementable<limits<Tick<int>>::max()>);
     STATIC_CHECK(constant_decrementable<Tick<unsigned>{1}>);
     STATIC_CHECK(!constant_decrementable<Tick<unsigned>{0}>);
+    STATIC_CHECK(constant_has_abs<Tick<int>{-1}>);
+    STATIC_CHECK(!constant_has_abs<limits<Tick<int>>::min()>);
 
     STATIC_CHECK(constant_addable<Tick<int>{2'000'000'000}, Tick<int>{147'483'647}>);
     STATIC_CHECK(!constant_addable<Tick<int>{2'000'000'000}, Tick<int>{147'483'648}>);
@@ -483,10 +530,26 @@ TEST_CASE("arithmetic: result out of range", "[units][conversion_rules]")
     STATIC_CHECK(!constant_multipliable<2, Tick<int>{2'000'000'000}>);
     STATIC_CHECK(!constant_multipliable<Tick<unsigned>{4'000'000'000}, 2u>);
 
+    STATIC_CHECK(!constant_multipliable<limits<Tick<long long>>::max(), 2LL>);
+    STATIC_CHECK(constant_multipliable<Tick<unsigned long long>{1ull << 62}, 2ull>);
+    STATIC_CHECK(!constant_multipliable<Tick<unsigned long long>{1ull << 63}, 2ull>);
+    STATIC_CHECK(!constant_multipliable<limits<Tick<unsigned long long>>::max(), limits<unsigned long long>::max()>);
+
     STATIC_CHECK(constant_divisible<limits<Tick<int>>::max(), -1>);
     STATIC_CHECK(!constant_divisible<limits<Tick<int>>::min(), -1>);
     STATIC_CHECK(!constant_divisible<limits<Tick<int>>::min(), Tick<int>{-1}>);
     STATIC_CHECK(!constant_divisible<10'000'000_km, 1_nm>);
+}
+
+TEST_CASE("division / modulo by zero", "[units][conversion_rules]")
+{
+    STATIC_CHECK(!constant_divisible<Tick<int>{1}, 0>);
+    STATIC_CHECK(!constant_divisible<Tick<unsigned>{1}, Tick<unsigned>{0}>);
+    STATIC_CHECK(!constant_divisible<1_km, 0_nm>);
+
+    STATIC_CHECK(constant_has_modulo<Tick<int>{1}, 1>);
+    STATIC_CHECK(!constant_has_modulo<Tick<int>{1}, 0>);
+    STATIC_CHECK(!constant_has_modulo<1_km, 0_nm>);
 }
 
 TEST_CASE("compound assignment", "[units][conversion_rules]")
@@ -494,6 +557,7 @@ TEST_CASE("compound assignment", "[units][conversion_rules]")
     STATIC_CHECK(has_plus_assign<meter<int>, meter<long long>>);
     STATIC_CHECK(has_plus_assign<meter<float>, meter<double>>);
     STATIC_CHECK(!has_plus_assign<meter<int>, meter<double>>);
+    STATIC_CHECK(!has_minus_assign<meter<int>, meter<double>>);
 
     STATIC_CHECK(has_plus_assign<meter<int>, kilometer<int>>);
     STATIC_CHECK(!has_plus_assign<kilometer<int>, meter<int>>);
@@ -547,6 +611,11 @@ TEST_CASE("compound assignment: right operand out of range of the left", "[units
         nanometer<int> nm{-2'000'000'000};
         nm += meter<int>{4};
         CHECK(nm.value == 2'000'000'000);
+    }
+    {
+        nanometer<int> nm{2'000'000'000};
+        nm -= meter<int>{4};
+        CHECK(nm.value == -2'000'000'000);
     }
     {
         nanometer<int> nm{5};

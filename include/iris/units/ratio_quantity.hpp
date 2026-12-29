@@ -110,21 +110,50 @@ concept non_truncating_conversion =
 
 // Integers of different ratios are widened, since the conversion to the common ratio
 // multiplies the values
-template<class T, class RatioT, class U, class RatioU>
-struct common_ratio_value : sign_preserving_common_type<T, U> {};
-
-template<std::signed_integral T, class RatioT, std::signed_integral U, class RatioU>
-    requires (!std::ratio_equal_v<RatioT, RatioU>)
-struct common_ratio_value<T, RatioT, U, RatioU>
+template<class T, class U>
+struct widened_common_type
 {
-    using type = long long;
+private:
+    using common = sign_preserving_common_type_t<T, U>;
+    using widest = std::conditional_t<std::is_signed_v<common>, long long, unsigned long long>;
+
+    // `std::int64_t` may be `long`
+    static constexpr bool is_wide_enough =
+        std::floating_point<common> ||
+        std::numeric_limits<common>::digits >= std::numeric_limits<widest>::digits;
+
+public:
+    using type = std::conditional_t<is_wide_enough, common, widest>;
 };
 
-template<std::unsigned_integral T, class RatioT, std::unsigned_integral U, class RatioU>
-    requires (!std::ratio_equal_v<RatioT, RatioU>)
-struct common_ratio_value<T, RatioT, U, RatioU>
+template<class A, class B>
+using common_ratio_value_t = std::conditional_t<
+    std::ratio_equal_v<ratio_type_t<A>, ratio_type_t<B>>,
+    sign_preserving_common_type<value_type_t<A>, value_type_t<B>>,
+    widened_common_type<value_type_t<A>, value_type_t<B>>
+>::type;
+
+template<class A, class B>
+using common_ratio_quantity_t = rebind_ratio_t<
+    A,
+    common_ratio_value_t<A, B>,
+    common_ratio_t<ratio_type_t<A>, ratio_type_t<B>>
+>;
+
+template<class A, class B>
+struct common_ratio_quantity
 {
-    using type = unsigned long long;
+    // No `::type`
+};
+
+template<class A, class B>
+    requires
+        (!mixed_signedness<value_type_t<A>, value_type_t<B>>) &&
+        ratio_divisible_by<ratio_type_t<A>, ratio_type_t<B>> &&
+        requires { typename common_ratio_quantity_t<A, B>; }
+struct common_ratio_quantity<A, B>
+{
+    using type = common_ratio_quantity_t<A, B>;
 };
 
 template<numeric_arithmetic To, class Factor, numeric_arithmetic From>
@@ -132,8 +161,12 @@ template<numeric_arithmetic To, class Factor, numeric_arithmetic From>
 {
     if constexpr (std::floating_point<To>) {
         return iris::multiply_by_ratio<To, Factor>(value);
+
     } else if constexpr (std::floating_point<From>) {
-        return detail::checked_cast<To>(iris::multiply_by_ratio<From, Factor>(value));
+        // `float` cannot represent the products required for the range check
+        using wide = std::common_type_t<From, double>;
+        return detail::checked_cast<To>(iris::multiply_by_ratio<wide, Factor>(value));
+
     } else {
         return detail::checked_cast<To>(iris::detail::multiply_by_ratio_exactly<Factor>(value));
     }
@@ -149,18 +182,10 @@ template<
 >
     requires
         iris::units::ratio_quantity_family<DerivedTT<T, RatioT, Rest...>, DerivedTT<U, RatioU, Rest...>> &&
-        (!std::same_as<RatioT, RatioU>) &&
-        (!iris::units::mixed_signedness<T, U>) &&
-        iris::ratio_divisible_by<RatioT, RatioU> &&
-        requires { typename iris::common_ratio_t<RatioT, RatioU>; }
+        (!std::same_as<RatioT, RatioU>)
 struct std::common_type<DerivedTT<T, RatioT, Rest...>, DerivedTT<U, RatioU, Rest...>>
-{
-    using type = DerivedTT<
-        typename iris::units::detail::common_ratio_value<T, RatioT, U, RatioU>::type,
-        iris::common_ratio_t<RatioT, RatioU>,
-        Rest...
-    >;
-};
+    : iris::units::detail::common_ratio_quantity<DerivedTT<T, RatioT, Rest...>, DerivedTT<U, RatioU, Rest...>>
+{};
 
 namespace iris::units {
 

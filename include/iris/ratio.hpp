@@ -129,6 +129,7 @@ template<positive_ratio RatioT, numeric_integral T>
 
         if constexpr (RatioT::den == 1) {
             return exact(value) * num;
+
         } else if constexpr (
             std::same_as<exact, int128> &&
             detail::is_product_representable(RatioT::den - 1, RatioT::num)
@@ -137,6 +138,7 @@ template<positive_ratio RatioT, numeric_integral T>
             wide const quotient = static_cast<wide>(value) / den;
             std::intmax_t const remainder = static_cast<std::intmax_t>(static_cast<wide>(value) % den);
             return exact(quotient) * num + exact(remainder * RatioT::num / RatioT::den);
+
         } else {
             return exact(value) * num / exact(RatioT::den);
         }

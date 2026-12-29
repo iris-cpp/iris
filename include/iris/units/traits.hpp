@@ -112,7 +112,7 @@ struct sign_preserving_common_type : std::common_type<T, U> {};
 template<class T, class U>
 using sign_preserving_common_type_t = sign_preserving_common_type<T, U>::type;
 
-// `std::common_type_t` of small unsigned integers is `int` due to the integral promotion
+// `std::common_type_t` of different small unsigned integers is `int` due to the integral promotion
 template<std::unsigned_integral T, std::unsigned_integral U>
 struct sign_preserving_common_type<T, U> : std::make_unsigned<std::common_type_t<T, U>> {};
 
@@ -157,14 +157,15 @@ concept unit_family_of =
 } // iris::units
 
 // Specializations of the same unit class template share a common type whose value
-// type is the common type of theirs
+// type is the common type of theirs with the signedness preserved
 template<
     template<class...> class DerivedTT,
     class T, class U, class... Rest
 >
     requires
         iris::units::unit_family_with<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>> &&
-        (!iris::units::mixed_signedness<T, U>)
+        (!iris::units::mixed_signedness<T, U>) &&
+        requires { typename DerivedTT<iris::units::detail::sign_preserving_common_type_t<T, U>, Rest...>; }
 struct std::common_type<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>>
 {
     using type = DerivedTT<iris::units::detail::sign_preserving_common_type_t<T, U>, Rest...>;
@@ -197,19 +198,6 @@ struct std::common_type<
 {
     // No `::type`
 };
-
-// -------------------------------------------------------------------------
-
-namespace iris::units {
-
-template<class First, class... Rest>
-    requires unit_family<First, Rest...>
-using common_unit_t = std::common_type_t<First, Rest...>;
-
-template<class First, class... Rest>
-using common_value_type_t = detail::value_type_t<common_unit_t<First, Rest...>>;
-
-} // iris::units
 
 // -------------------------------------------------------------------------
 

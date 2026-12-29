@@ -49,12 +49,28 @@ concept quantity_base_family =
     } &&
     quantity_base_class<std::common_type_t<A, B>>;
 
-template<class First, class... Rest>
+template<class... Qs>
+struct common_quantity : std::common_type<Qs...> {};
+template<class... Qs>
+using common_quantity_t = common_quantity<Qs...>::type;
+
+template<class Q, class... Qs>
+using rebind_to_common_value_t = rebind_t<Q, symmetric_common_type_t<value_type_t<Qs>...>>;
+
+// `std::common_type_t<int, unsigned, double>` of the units does not exist, since it is
+// determined from the first two
+template<class... Qs>
+    requires
+        (std::floating_point<value_type_t<Qs>> || ...) &&
+        requires { typename std::common_type_t<rebind_to_common_value_t<Qs, Qs...>...>; }
+struct common_quantity<Qs...> : std::common_type<rebind_to_common_value_t<Qs, Qs...>...> {};
+
+template<class... Qs>
 concept convertible_to_common_quantity =
-    (quantity_base_family<First, Rest> && ...) &&
-    (!mixed_signedness<value_type_t<First>, value_type_t<Rest>...>) &&
-    std::convertible_to<First, std::common_type_t<First, Rest...>> &&
-    (std::convertible_to<Rest, std::common_type_t<First, Rest...>> && ...);
+    (quantity_base_class<Qs> && ...) &&
+    requires { typename common_quantity_t<Qs...>; } &&
+    quantity_base_class<common_quantity_t<Qs...>> &&
+    (std::convertible_to<Qs, common_quantity_t<Qs...>> && ...);
 
 // ----------------------------------------------------
 
@@ -63,7 +79,10 @@ inline void value_is_out_of_range() noexcept {}
 constexpr void expect_in_range(bool in_range) noexcept
 {
     if consteval {
-        if (!in_range) detail::value_is_out_of_range(); // not a constant expression
+        if (!in_range) {
+            detail::value_is_out_of_range(); // not a constant expression
+        }
+
     } else {
         assert(in_range);
     }
@@ -91,8 +110,7 @@ template<numeric_arithmetic To, class From>
             }
 
         } else {
-            using iris::detail::int128;
-            detail::expect_in_range(int128(static_cast<To>(value)) == int128(value));
+            detail::expect_in_range(iris::detail::in_range<To>(value));
         }
     }
     return static_cast<To>(value);
@@ -121,6 +139,7 @@ template<class Common, class A, class B>
     using T = value_type_t<Common>;
     if constexpr (std::floating_point<T>) {
         return operands<T>{static_cast<Common>(a).value, static_cast<Common>(b).value};
+
     } else {
         using exact = iris::detail::exact_integer_t<(std::max)(scaled_digits<A, Common>, scaled_digits<B, Common>)>;
         return operands<exact>{
@@ -145,9 +164,14 @@ template<class Common, class A, class B>
 template<numeric_arithmetic To, class T>
 [[nodiscard]] constexpr To divide(T a, T b) noexcept
 {
+    if constexpr (!std::floating_point<T>) {
+        assert(b != T(0));
+    }
     if constexpr (std::signed_integral<T>) {
-        using exact = iris::detail::exact_integer_t<std::numeric_limits<T>::digits + 1>;
-        if (b == -1) return detail::checked_cast<To>(-exact(a)); // `min / -1` is undefined
+        if (b == -1) { // `min / -1` is undefined
+            using exact = iris::detail::exact_integer_t<std::numeric_limits<T>::digits + 1>;
+            return detail::checked_cast<To>(-exact(a));
+        }
     }
     return detail::checked_cast<To>(a / b);
 }
@@ -157,7 +181,9 @@ template<numeric_arithmetic To, class T>
 {
     if constexpr (std::floating_point<T>) {
         return std::fmod(a, b);
+
     } else {
+        assert(b != T(0));
         if constexpr (std::signed_integral<T>) {
             if (b == -1) return To{}; // `min % -1` is undefined
         }
@@ -597,14 +623,15 @@ template<detail::quantity_base_class A, detail::quantity_base_class B, class Com
 // available when a reference is wanted, but only for a single representation.
 template<detail::quantity_base_class Q, detail::quantity_base_class Lo, detail::quantity_base_class Hi>
     requires detail::convertible_to_common_quantity<Q, Lo, Hi>
-[[nodiscard]] constexpr std::common_type_t<Q, Lo, Hi>
+[[nodiscard]] constexpr detail::common_quantity_t<Q, Lo, Hi>
 clamp(Q const& v, Lo const& lo, Hi const& hi) noexcept
 {
-    using result = std::common_type_t<Q, Lo, Hi>;
+    using result = detail::common_quantity_t<Q, Lo, Hi>;
     if constexpr (std::integral<detail::value_type_t<result>>) {
         if (v < lo) return static_cast<result>(lo);
         if (hi < v) return static_cast<result>(hi);
         return static_cast<result>(v);
+
     } else {
         return std::clamp(static_cast<result>(v), static_cast<result>(lo), static_cast<result>(hi));
     }
@@ -616,12 +643,12 @@ clamp(Q const& v, Lo const& lo, Hi const& hi) noexcept
 template<detail::quantity_base_class Q, detail::quantity_base_class Lo, detail::quantity_base_class Hi, class Comp>
     requires
         detail::convertible_to_common_quantity<Q, Lo, Hi> &&
-        std::strict_weak_order<Comp&, std::common_type_t<Q, Lo, Hi> const&, std::common_type_t<Q, Lo, Hi> const&>
-[[nodiscard]] constexpr std::common_type_t<Q, Lo, Hi>
+        std::strict_weak_order<Comp&, detail::common_quantity_t<Q, Lo, Hi> const&, detail::common_quantity_t<Q, Lo, Hi> const&>
+[[nodiscard]] constexpr detail::common_quantity_t<Q, Lo, Hi>
 clamp(Q const& v, Lo const& lo, Hi const& hi, Comp&& comp)
-    noexcept(std::is_nothrow_invocable_v<Comp&, std::common_type_t<Q, Lo, Hi> const&, std::common_type_t<Q, Lo, Hi> const&>)
+    noexcept(std::is_nothrow_invocable_v<Comp&, detail::common_quantity_t<Q, Lo, Hi> const&, detail::common_quantity_t<Q, Lo, Hi> const&>)
 {
-    using result = std::common_type_t<Q, Lo, Hi>;
+    using result = detail::common_quantity_t<Q, Lo, Hi>;
     return std::clamp(static_cast<result>(v), static_cast<result>(lo), static_cast<result>(hi), std::forward<Comp>(comp));
 }
 

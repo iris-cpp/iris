@@ -204,7 +204,7 @@ TEST_CASE("common type", "[units][cross_family]")
     STATIC_CHECK(std::same_as<std::common_type_t<PxPerCm, PxPerM>, PxPerCm>);
     STATIC_CHECK(std::same_as<std::common_type_t<PxPerM, PxPerCm>, PxPerCm>);
     STATIC_CHECK(std::same_as<std::common_type_t<KmPerH, MPerS>, MPerS>);
-    STATIC_CHECK(std::same_as<iris::units::common_unit_t<PxPerCm_f, PxPerCm>, PxPerCm>);
+    STATIC_CHECK(std::same_as<std::common_type_t<PxPerCm_f, PxPerCm>, PxPerCm>);
 
     STATIC_CHECK(!has_common_type<PxPerM, PxPerEm>);
     STATIC_CHECK(!has_common_type<PxPerM, MPerS>);

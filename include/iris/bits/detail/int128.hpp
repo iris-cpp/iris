@@ -136,7 +136,19 @@ private:
     uint128 bits_;
 };
 
-// Holds the sum of any two integers whose magnitudes are less than `2^Bits`
+template<std::integral To, std::integral From>
+[[nodiscard]] constexpr bool in_range(From value) noexcept
+{
+    return std::in_range<To>(value);
+}
+
+template<std::integral To>
+[[nodiscard]] constexpr bool in_range(int128 const& value) noexcept
+{
+    return int128(static_cast<To>(value)) == value;
+}
+
+// One bit is reserved for addition
 template<int Bits>
 using exact_integer_t = std::conditional_t<(Bits <= 62), std::intmax_t, int128>;
 

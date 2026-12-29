@@ -127,7 +127,7 @@ public:
     [[nodiscard]] constexpr bool
     operator==(this Self const& self, Other const& other) noexcept
     {
-        using common = common_value_type_t<Self, Other>;
+        using common = detail::value_type_t<std::common_type_t<Self, Other>>;
         return static_cast<common>(self.min_) == static_cast<common>(other.min_) &&
             static_cast<common>(self.pref_) == static_cast<common>(other.pref_) &&
             static_cast<common>(self.max_) == static_cast<common>(other.max_);
