@@ -234,12 +234,14 @@ if(PROJECT_IS_TOP_LEVEL)
             IRIS_TEST_UNITS_TESTS
             concepts
             quantity
+            ratio_quantity
             min_pref_max
         )
         foreach(test_name IN LISTS IRIS_TEST_UNITS_TESTS)
             iris_define_internal_subdir_test(units ${test_name} ${test_name}.cpp)
         endforeach()
         iris_define_test_headers(iris_units_quantity units/quantity_test.hpp)
+        iris_define_test_headers(iris_units_ratio_quantity units/quantity_test.hpp)
 
         set(
             IRIS_TEST_NGRAM_TESTS

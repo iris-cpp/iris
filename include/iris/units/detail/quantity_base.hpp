@@ -328,8 +328,10 @@ namespace iris::units {
 
 using iris::isnan;
 
+// Takes `q` by value to be preferred over the unconstrained `std::isnan(T)` of MSVC,
+// which is also found by ADL when `Q` has a template argument in `std`.
 template<detail::quantity_base_class Q>
-[[nodiscard]] constexpr bool isnan(Q const& q) noexcept
+[[nodiscard]] constexpr bool isnan(Q q) noexcept
 {
     return iris::isnan(q.value);
 }
