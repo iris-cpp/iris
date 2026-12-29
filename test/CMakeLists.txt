@@ -217,6 +217,7 @@ if(PROJECT_IS_TOP_LEVEL)
             bitset
             math
             ratio
+            chrono
             strong_index
             typed_index_vector
         )
