@@ -13,6 +13,7 @@ struct Length : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
+IRIS_UNITS_QUANTITY(, Length);
 
 TEST_CASE("concepts", "[units]")
 {

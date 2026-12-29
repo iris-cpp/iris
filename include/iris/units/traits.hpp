@@ -25,6 +25,13 @@ template<class Derived>
 struct unit_traits
 {};
 
+template<class Derived>
+inline constexpr bool enable_unit = false;
+
+#define IRIS_UNITS_ENABLE(ns, class_name) \
+    template<class... Params> \
+    inline constexpr bool ::iris::units::enable_unit<ns::class_name<Params...>> = true;
+
 namespace detail {
 
 template<class Derived>
@@ -38,6 +45,7 @@ using rebind_t = unit_traits<std::remove_cvref_t<Derived>>::template rebind<U>;
 
 template<class Derived>
 concept unit_class_impl =
+    enable_unit<Derived> &&
     requires {
         typename value_type_t<Derived>;
         typename base_rebind_t<Derived, value_type_t<Derived>>;
@@ -158,7 +166,7 @@ struct std::common_type<
 namespace iris::units {
 
 // The value type shared by the units in `Units...`, i.e., `symmetric_common_type_t`
-// of their value types.
+// of their value types
 template<class... Units>
 struct common_value_type
 {};
@@ -194,7 +202,7 @@ concept dominant_unit =
 namespace iris::units::detail {
 
 // Tag for constructors whose invariants are guaranteed by the caller; the runtime
-// check is replaced by `assert`.
+// check is replaced by `assert`
 struct invariants_always_satisfied_t { constexpr explicit invariants_always_satisfied_t() = default; };
 inline constexpr invariants_always_satisfied_t invariants_always_satisfied{};
 

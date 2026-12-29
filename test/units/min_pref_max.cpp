@@ -28,14 +28,14 @@ struct RelativeLength final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
-IRIS_QUANTITY_DEDUCTION_GUIDE(RelativeLength);
+IRIS_UNITS_QUANTITY(, RelativeLength);
 
 template<iris::units::ordered_linear T>
 struct MinPrefMax final : min_pref_max<T>
 {
     using min_pref_max<T>::min_pref_max;
 };
-IRIS_MIN_PREF_MAX_DEDUCTION_GUIDE(MinPrefMax);
+IRIS_UNITS_MIN_PREF_MAX(, MinPrefMax);
 
 using MPM_d = MinPrefMax<double>;
 using MPM_f = MinPrefMax<float>;

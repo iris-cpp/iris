@@ -76,6 +76,6 @@ struct Count final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
-IRIS_QUANTITY_DEDUCTION_GUIDE(Count);
+IRIS_UNITS_QUANTITY(, Count);
 
 #endif

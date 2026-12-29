@@ -9,6 +9,8 @@
 #include <iris/units/traits.hpp>
 #include <iris/error/throwf_format.hpp>
 
+#include <iris/pp/namespace.hpp>
+
 #include <iris/hash.hpp>
 #include <iris/math.hpp>
 
@@ -31,6 +33,7 @@ class min_pref_max;
 
 template<template<class...> class DerivedTT, class T, class... Rest>
     requires
+        enable_unit<DerivedTT<T, Rest...>> &&
         requires { sizeof(DerivedTT<T, Rest...>); } &&
         std::derived_from<DerivedTT<T, Rest...>, min_pref_max<T>> &&
         (!std::same_as<DerivedTT<T, Rest...>, min_pref_max<T>>) &&
@@ -52,14 +55,6 @@ concept min_pref_max_class = unit_class_of<MPM, min_pref_max>;
 template<class... MPMs>
 concept min_pref_max_family = unit_family_of<min_pref_max, MPMs...>;
 
-// Declares the deduction guide for a min_pref_max family, so that `DerivedClass{min, pref, max}`
-// can be deduced.
-// Not required on compilers that implement <http://wg21.link/P2582>.
-#define IRIS_MIN_PREF_MAX_DEDUCTION_GUIDE(class_name, ...) \
-    template<class MinT, class PrefT, class MaxT> \
-        requires ::iris::units::ordered_linear<::iris::symmetric_common_type_t<MinT, PrefT, MaxT>> \
-    class_name(MinT, PrefT, MaxT) -> class_name<::iris::symmetric_common_type_t<MinT, PrefT, MaxT> __VA_OPT__(,) __VA_ARGS__>
-
 // `min_pref_max<T>` holds three components `T min`, `T pref`, and `T max`, with the
 // invariant `min <= pref <= max`. It serves as a base type for settings in typesetting
 // applications: for instance, a "margin" setting is naturally expressed as the set of
@@ -68,17 +63,13 @@ concept min_pref_max_family = unit_family_of<min_pref_max, MPMs...>;
 // When setting a new value to a component, other components are automatically clamped
 // to satisfy the invariant `min <= pref <= max`.
 //
-// Applying `final` to the derived class is strongly advised.
+// Marking the derived class `final` is strongly advised, since deriving from
+// a derived quantity usually has no meaning in this model.
 //
-// For practical ergonomics, the derived class should provide the following:
+// Derived classes should provide the following definitions:
 //
 // 1. `using iris::units::min_pref_max<T>::min_pref_max;`
-//    Required. Without it, the class has no usable constructor and the operators
-//    fail to instantiate.
-//
-// 2. `IRIS_MIN_PREF_MAX_DEDUCTION_GUIDE(class_name);`
-//    Enables construction with the syntax `DerivedClass{min, pref, max}`.
-//    Not required on compilers that implement <http://wg21.link/P2582>.
+// 2. `IRIS_UNITS_MIN_PREF_MAX(ns, class_name);`
 template<class T>
 class min_pref_max
 {
@@ -286,6 +277,16 @@ private:
 
     T min_{}, pref_{}, max_{};
 };
+
+// Declares the deduction guide for a min_pref_max family, so that `DerivedClass{min, pref, max}`
+// can be deduced
+#define IRIS_UNITS_MIN_PREF_MAX(ns, class_name, ...) \
+    IRIS_PP_NAMESPACE_BEGIN(ns) \
+    template<class MinT, class PrefT, class MaxT> \
+        requires ::iris::units::ordered_linear<::iris::symmetric_common_type_t<MinT, PrefT, MaxT>> \
+    class_name(MinT, PrefT, MaxT) -> class_name<::iris::symmetric_common_type_t<MinT, PrefT, MaxT> __VA_OPT__(,) __VA_ARGS__>; \
+    IRIS_PP_NAMESPACE_END(ns) \
+    IRIS_UNITS_ENABLE(ns, class_name)
 
 } // iris::units
 

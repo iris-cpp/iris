@@ -8,6 +8,8 @@
 #include <iris/units/detail/quantity_base.hpp> // IWYU pragma: export
 #include <iris/units/traits.hpp>
 
+#include <iris/pp/namespace.hpp>
+
 #include <iris/type_traits.hpp>
 
 #include <concepts>
@@ -19,6 +21,7 @@ class quantity;
 
 template<template<class...> class DerivedTT, numeric_arithmetic T, class... Rest>
     requires
+        enable_unit<DerivedTT<T, Rest...>> &&
         requires { sizeof(DerivedTT<T, Rest...>); } &&
         std::derived_from<DerivedTT<T, Rest...>, quantity<T>> &&
         (!std::same_as<DerivedTT<T, Rest...>, quantity<T>>)
@@ -41,30 +44,18 @@ concept quantity_family = unit_family_of<quantity, Qs...>;
 
 // -------------------------------------------------
 
-// Declares the deduction guide for a quantity family, so that `DerivedClass{value}`
-// deduces `DerivedClass<decltype(value)>`.
-// Not required on compilers that implement <http://wg21.link/P2582>.
-#define IRIS_QUANTITY_DEDUCTION_GUIDE(class_name, ...) \
-    template<::iris::numeric_arithmetic T> \
-    class_name(T) -> class_name<T __VA_OPT__(,) __VA_ARGS__>
-
 // Base class for defining a strongly-typed "quantity" class.
 //
 // The derived class must be a class template whose first parameter is the
 // representation type (`T`), and must derive publicly from `quantity<T>`.
 //
 // Marking the derived class `final` is strongly advised, since deriving from
-// a derived quantity has no meaning in this model.
+// a derived quantity usually has no meaning in this model.
 //
-// For practical ergonomics, the derived class should provide the following:
+// Derived classes should provide the following definitions:
 //
 // 1. `using iris::units::quantity<T>::quantity;`
-//    Required. Without it, the class has no usable constructor and the
-//    operators fail to instantiate.
-//
-// 2. `IRIS_QUANTITY_DEDUCTION_GUIDE(class_name);`
-//    Enables construction with the syntax `DerivedClass{value}`.
-//    Not required on compilers that implement <http://wg21.link/P2582>.
+// 2. `IRIS_UNITS_QUANTITY(ns, class_name);`
 template<class T>
 class quantity
     // Workaround for MSVC's incorrect resolution of inherited deduction guides
@@ -98,6 +89,15 @@ public:
         return Target{static_cast<detail::value_type_t<Target>>(self.value)};
     }
 };
+
+// Declares the deduction guide for a quantity family, so that `DerivedClass{value}`
+// deduces `DerivedClass<decltype(value)>`
+#define IRIS_UNITS_QUANTITY(ns, class_name, ...) \
+    IRIS_PP_NAMESPACE_BEGIN(ns) \
+    template<::iris::numeric_arithmetic T> \
+    class_name(T) -> class_name<T __VA_OPT__(,) __VA_ARGS__>; \
+    IRIS_PP_NAMESPACE_END(ns) \
+    IRIS_UNITS_ENABLE(ns, class_name)
 
 } // iris::units
 

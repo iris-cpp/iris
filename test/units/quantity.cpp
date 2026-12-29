@@ -22,7 +22,7 @@ struct my_quantity final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
-IRIS_QUANTITY_DEDUCTION_GUIDE(my_quantity);
+IRIS_UNITS_QUANTITY(, my_quantity);
 
 // ---------------------------------------------------
 
@@ -456,14 +456,14 @@ struct RelativeLength final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
-IRIS_QUANTITY_DEDUCTION_GUIDE(RelativeLength);
+IRIS_UNITS_QUANTITY(, RelativeLength);
 
 template<std::floating_point T>
 struct AbsoluteLength final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
-IRIS_QUANTITY_DEDUCTION_GUIDE(AbsoluteLength);
+IRIS_UNITS_QUANTITY(, AbsoluteLength);
 
 TEST_CASE("derived: type traits", "[units][quantity]")
 {
