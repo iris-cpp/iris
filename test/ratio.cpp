@@ -102,6 +102,9 @@ TEST_CASE("non_truncating_ratio_conversion", "[ratio]")
 
     STATIC_CHECK(!iris::non_truncating_ratio_conversion<double, std::ratio<0>, double, one>);
     STATIC_CHECK(!iris::non_truncating_ratio_conversion<double, one, double, std::ratio<-1>>);
+
+    STATIC_CHECK(!iris::non_truncating_ratio_conversion<void, std::kilo, double, one>);
+    STATIC_CHECK(!iris::non_truncating_ratio_conversion<int, std::kilo, void, one>);
 }
 
 TEST_CASE("common_ratio", "[ratio]")

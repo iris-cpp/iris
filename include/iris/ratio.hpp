@@ -12,6 +12,7 @@
 #include <limits>
 #include <numeric>
 #include <ratio> // IWYU pragma: export
+#include <string_view>
 
 #include <cstdint>
 
@@ -59,8 +60,11 @@ concept ratio_multiple_of =
 
 template<class FromValueT, class FromRatioT, class ToValueT, class ToRatioT>
 concept non_truncating_ratio_conversion =
-    (std::floating_point<ToValueT> && ratio_divisible_by<FromRatioT, ToRatioT>) ||
-    (std::integral<FromValueT> && ratio_multiple_of<FromRatioT, ToRatioT>);
+    numeric_arithmetic<FromValueT> &&
+    numeric_arithmetic<ToValueT> && (
+        (std::floating_point<ToValueT> && ratio_divisible_by<FromRatioT, ToRatioT>) ||
+        (std::integral<FromValueT> && ratio_multiple_of<FromRatioT, ToRatioT>)
+    );
 
 template<class A, class B>
 struct common_ratio
@@ -82,38 +86,25 @@ struct common_ratio<A, B>
 
 namespace detail {
 
-template<class RatioT, class CharT>
-struct ratio_format_traits;
+template<class RatioT>
+inline constexpr std::string_view si_prefix{};
 
-template<class CharT>
-struct ratio_format_traits<std::nano, CharT>
-{
-    static constexpr CharT short_prefix = 'n';
-};
-
-template<class CharT>
-struct ratio_format_traits<std::micro, CharT>
-{
-    static constexpr CharT short_prefix = 'u';
-};
-
-template<class CharT>
-struct ratio_format_traits<std::milli, CharT>
-{
-    static constexpr CharT short_prefix = 'm';
-};
-
-template<class CharT>
-struct ratio_format_traits<std::centi, CharT>
-{
-    static constexpr CharT short_prefix = 'c';
-};
-
-template<class CharT>
-struct ratio_format_traits<std::kilo, CharT>
-{
-    static constexpr CharT short_prefix = 'k';
-};
+template<> inline constexpr std::string_view si_prefix<std::atto> = "a";
+template<> inline constexpr std::string_view si_prefix<std::femto> = "f";
+template<> inline constexpr std::string_view si_prefix<std::pico> = "p";
+template<> inline constexpr std::string_view si_prefix<std::nano> = "n";
+template<> inline constexpr std::string_view si_prefix<std::micro> = "u";
+template<> inline constexpr std::string_view si_prefix<std::milli> = "m";
+template<> inline constexpr std::string_view si_prefix<std::centi> = "c";
+template<> inline constexpr std::string_view si_prefix<std::deci> = "d";
+template<> inline constexpr std::string_view si_prefix<std::deca> = "da";
+template<> inline constexpr std::string_view si_prefix<std::hecto> = "h";
+template<> inline constexpr std::string_view si_prefix<std::kilo> = "k";
+template<> inline constexpr std::string_view si_prefix<std::mega> = "M";
+template<> inline constexpr std::string_view si_prefix<std::giga> = "G";
+template<> inline constexpr std::string_view si_prefix<std::tera> = "T";
+template<> inline constexpr std::string_view si_prefix<std::peta> = "P";
+template<> inline constexpr std::string_view si_prefix<std::exa> = "E";
 
 } // detail
 

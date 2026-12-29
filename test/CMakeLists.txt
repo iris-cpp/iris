@@ -244,6 +244,7 @@ if(PROJECT_IS_TOP_LEVEL)
         iris_define_test_headers(iris_units_quantity units/quantity_test.hpp)
         iris_define_test_headers(iris_units_ratio_quantity units/quantity_test.hpp)
         iris_define_test_headers(iris_units_cross_family units/quantity_test.hpp)
+        iris_define_test_headers(iris_units_min_pref_max units/quantity_test.hpp)
 
         set(
             IRIS_TEST_NGRAM_TESTS

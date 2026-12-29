@@ -186,13 +186,6 @@ quantity_cast(Q const& q) noexcept
     return detail::rebind_ratio_t<Q, ToValueT, ToRatioT>{iris::multiply_by_ratio<ToValueT, factor>(q.value)};
 }
 
-template<numeric_arithmetic ToValueT, ratio_quantity_class Q>
-[[nodiscard]] constexpr detail::rebind_t<Q, ToValueT>
-quantity_cast(Q const& q) noexcept
-{
-    return detail::rebind_t<Q, ToValueT>{static_cast<ToValueT>(q.value)};
-}
-
 template<class T, class RatioT>
 template<class Self, class Target>
     requires

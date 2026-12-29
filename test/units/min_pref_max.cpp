@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-#include "iris_test.hpp"
+#include "quantity_test.hpp"
 
 #include <iris/units/min_pref_max.hpp>
 #include <iris/units/quantity.hpp>
@@ -29,13 +29,6 @@ struct RelativeLength final : iris::units::quantity<T>
     using iris::units::quantity<T>::quantity;
 };
 IRIS_UNITS_QUANTITY(, RelativeLength);
-
-template<iris::units::ordered_linear T>
-struct MinPrefMax final : min_pref_max<T>
-{
-    using min_pref_max<T>::min_pref_max;
-};
-IRIS_UNITS_MIN_PREF_MAX(, MinPrefMax);
 
 using MPM_d = MinPrefMax<double>;
 using MPM_f = MinPrefMax<float>;

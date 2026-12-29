@@ -5,11 +5,19 @@
 
 #include "iris_test.hpp"
 
+#include <iris/units/concepts.hpp>
+#include <iris/units/min_pref_max.hpp>
 #include <iris/units/quantity.hpp>
 #include <iris/requirements.hpp>
 
 #include <concepts>
 #include <type_traits>
+
+template<class A>
+concept has_unary_plus = requires(A a) { +a; };
+
+template<class A>
+concept has_unary_minus = requires(A a) { -a; };
 
 template<class A, class B>
 concept has_plus = requires(A a, B b) { a + b; };
@@ -71,11 +79,21 @@ concept has_midpoint = requires(A a, B b) { iris::units::midpoint(a, b); };
 template<class A, class B, class T>
 concept has_lerp = requires(A a, B b, T t) { iris::units::lerp(a, b, t); };
 
+template<class To, class Q>
+concept has_quantity_cast = requires(Q const& q) { iris::units::quantity_cast<To>(q); };
+
 template<std::integral T>
 struct Count final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
 IRIS_UNITS_QUANTITY(, Count);
+
+template<iris::units::ordered_linear T>
+struct MinPrefMax final : iris::units::min_pref_max<T>
+{
+    using iris::units::min_pref_max<T>::min_pref_max;
+};
+IRIS_UNITS_MIN_PREF_MAX(, MinPrefMax);
 
 #endif

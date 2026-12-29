@@ -26,9 +26,6 @@ using iris::units::ratio_quantity;
 using iris::units::ratio_quantity_class;
 using iris::units::ratio_quantity_family;
 
-template<class To, class Q>
-concept has_quantity_cast = requires(Q const& q) { iris::units::quantity_cast<To>(q); };
-
 template<class ToValueT, class ToRatioT, class Q>
 concept has_quantity_cast_both = requires(Q const& q) { iris::units::quantity_cast<ToValueT, ToRatioT>(q); };
 
@@ -59,13 +56,6 @@ struct iris::units::unit_format_traits<Angle<T, RatioT>, CharT>
     static constexpr CharT base_symbol[] = {'r', 'a', 'd', '\0'};
 };
 
-template<iris::units::ordered_linear T>
-struct MinPrefMax final : iris::units::min_pref_max<T>
-{
-    using iris::units::min_pref_max<T>::min_pref_max;
-};
-IRIS_UNITS_MIN_PREF_MAX(, MinPrefMax);
-
 template<class T>
 using mile = meter<T, std::ratio<1'609'344, 1'000>>;
 
@@ -85,7 +75,7 @@ TEST_CASE("type traits", "[units][ratio_quantity]")
     STATIC_CHECK(!ratio_quantity_family<meter<int>, Mass<int, std::ratio<1>>>);
     STATIC_CHECK(!ratio_quantity_family<meter<int>, Count<int>>);
 
-    STATIC_CHECK(!std::is_constructible_v<ratio_quantity<int>>); // must be derived
+    STATIC_CHECK(!std::is_constructible_v<ratio_quantity<int>>);
 
     STATIC_CHECK(std::same_as<kilometer<int>::value_type, int>);
     STATIC_CHECK(std::same_as<kilometer<int>::ratio_type, std::kilo>);
@@ -364,6 +354,15 @@ TEST_CASE("min / max / clamp / midpoint / lerp", "[units][ratio_quantity]")
         STATIC_CHECK(std::same_as<decltype(q), meter<double, std::centi> const>);
         STATIC_CHECK(q.value == 150'000.0);
     }
+    {
+        using gigameter = meter<double, std::giga>;
+        using micrometer = meter<double, std::micro>;
+        using fine_meter = meter<double, std::ratio<1, 1'000'001>>;
+        STATIC_CHECK(has_clamp<gigameter, micrometer, micrometer>);
+        STATIC_CHECK(has_clamp<gigameter, fine_meter, fine_meter>);
+        STATIC_CHECK(!has_clamp<gigameter, micrometer, fine_meter>);
+        STATIC_CHECK(!has_clamp_comp<gigameter, micrometer, fine_meter, std::less<>>);
+    }
 
     STATIC_CHECK(iris::units::midpoint(kilometer<int>{1}, meter<int>{0}).value == 500);
     STATIC_CHECK(iris::units::lerp(kilometer<double>{1.0}, meter<int>{0}, 0.25).value == 750.0);
@@ -381,12 +380,14 @@ TEST_CASE("numeric_limits / hash", "[units][ratio_quantity]")
 
 TEST_CASE("min_pref_max", "[units][ratio_quantity]")
 {
-    MinPrefMax range{meter<double>{1.0}, meter<double>{2.0}, kilometer<double>{1.0}};
-    STATIC_CHECK(std::same_as<decltype(range), MinPrefMax<meter<double>>>);
-    CHECK(range.max().value == 1000.0);
+    {
+        MinPrefMax range{meter<double>{1.0}, meter<double>{2.0}, kilometer<double>{1.0}};
+        STATIC_CHECK(std::same_as<decltype(range), MinPrefMax<meter<double>>>);
+        CHECK(range.max().value == 1000.0);
 
-    range.set_min(meter<double>{3.0});
-    CHECK(range.pref().value == 3.0);
+        range.set_min(meter<double>{3.0});
+        CHECK(range.pref().value == 3.0);
+    }
 }
 
 TEST_CASE("unit symbol", "[units][ratio_quantity]")
@@ -467,6 +468,19 @@ TEST_CASE("unit symbol", "[units][length]")
     STATIC_CHECK(unit_symbol_v<iris::units::centimeter<int>> == "cm");
     STATIC_CHECK(unit_symbol_v<meter<int>> == "m");
     STATIC_CHECK(unit_symbol_v<kilometer<int>> == "km");
+
+    STATIC_CHECK(unit_symbol_v<meter<int, std::atto>> == "am");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::femto>> == "fm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::pico>> == "pm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::deci>> == "dm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::deca>> == "dam");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::hecto>> == "hm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::mega>> == "Mm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::giga>> == "Gm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::tera>> == "Tm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::peta>> == "Pm");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::exa>> == "Em");
+    STATIC_CHECK(unit_symbol_v<meter<int, std::deca>, wchar_t> == L"dam");
 }
 
 TEST_CASE("format", "[units][length]")
@@ -485,9 +499,33 @@ TEST_CASE("format", "[units][length]")
     CHECK(std::format("{}", meter<int, std::ratio<10, 10'000>>{5}) == "5mm");
 
     CHECK(std::format("{:.2f}", 1.5_km) == "1.50km");
-    CHECK(std::format("{:>6}|", 5_m) == "     5m|");
-    CHECK(std::format("{:{}}|", 5_m, 6) == "     5m|");
     CHECK(std::format(L"{:.1f}", 1.5_cm) == L"1.5cm");
+
+    CHECK(std::format("{:6}|", 5_m) == "    5m|");
+    CHECK(std::format("{:>6}|", 5_m) == "    5m|");
+    CHECK(std::format("{:<6}|", 5_m) == "5m    |");
+    CHECK(std::format("{:^6}|", 5_m) == "  5m  |");
+    CHECK(std::format("{:*<6}|", 5_km) == "5km***|");
+    CHECK(std::format("{:<<6}|", 5_km) == "5km<<<|");
+    CHECK(std::format("{:1}|", 5_km) == "5km|");
+    CHECK(std::format(L"{:*^7}|", 5_km) == L"**5km**|");
+
+    CHECK(std::format("{:06}|", 5_m) == "00005m|");
+    CHECK(std::format("{:+06}|", 5_m) == "+0005m|");
+    CHECK(std::format("{:<06}|", 5_m) == "5m    |");
+    CHECK(std::format("{:+8.2f}|", 1.5_km) == " +1.50km|");
+    CHECK(std::format("{:#x}", 255_m) == "0xffm");
+
+    CHECK(std::format("{:{}}|", 5_m, 6) == "    5m|");
+    CHECK(std::format("{:<{}.{}f}|", 1.5_km, 8, 2) == "1.50km  |");
+    CHECK(std::format("{0:{2}.{1}f}|", 1.5_km, 2, 8) == "  1.50km|");
+    {
+        constexpr auto km = 1.5_km;
+        constexpr int negative = -1;
+        CHECK_THROWS_AS(std::vformat("{:.2x}", std::make_format_args(km)), std::format_error);
+        CHECK_THROWS_AS(std::vformat("{:.}", std::make_format_args(km)), std::format_error);
+        CHECK_THROWS_AS(std::vformat("{:{}}", std::make_format_args(km, negative)), std::format_error);
+    }
 
     CHECK(std::format("{}", meter<int, std::ratio<60>>{2}) == "2[60]m");
     CHECK(std::format("{}", meter<int, std::ratio<2, 3>>{2}) == "2[2/3]m");

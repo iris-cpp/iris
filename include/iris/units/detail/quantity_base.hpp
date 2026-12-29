@@ -49,9 +49,14 @@ using common_quantity_t = std::common_type_t<
     rebind_t<Rest, symmetric_common_type_t<value_type_t<First>, value_type_t<Rest>...>>...
 >;
 
+template<class First, class... Rest>
+concept convertible_to_common_quantity =
+    (quantity_base_family<First, Rest> && ...) &&
+    std::convertible_to<First, common_quantity_t<First, Rest...>> &&
+    (std::convertible_to<Rest, common_quantity_t<First, Rest...>> && ...);
+
 // The part of a "quantity" which does not depend on how the values of different
-// specializations are converted to each other. Binary operations convert both
-// operands to `std::common_type_t` by the conversion operator of the derived class.
+// specializations are converted to each other
 template<class T>
 class quantity_base
 {
@@ -100,14 +105,14 @@ public:
 
     // ----------------------------------------------------
 
-    template<class Self>
+    template<quantity_base_class Self>
     [[nodiscard]] constexpr Self
     operator+(this Self const& self) noexcept
     {
         return self;
     }
 
-    template<class Self>
+    template<quantity_base_class Self>
     [[nodiscard]] constexpr Self
     operator-(this Self const& self) noexcept
     {
@@ -326,6 +331,15 @@ public:
 
 namespace iris::units {
 
+template<numeric_arithmetic ToValueT, detail::quantity_base_class Q>
+[[nodiscard]] constexpr detail::rebind_t<Q, ToValueT>
+quantity_cast(Q const& q) noexcept
+{
+    return detail::rebind_t<Q, ToValueT>{static_cast<ToValueT>(q.value)};
+}
+
+// --------------------------------------------------
+
 using iris::isnan;
 
 // Takes `q` by value to be preferred over the unconstrained `std::isnan(T)` of MSVC,
@@ -464,9 +478,7 @@ template<detail::quantity_base_class A, detail::quantity_base_class B, class Com
 // representation and may not be any of the arguments. `std::clamp` remains
 // available when a reference is wanted, but only for a single representation.
 template<detail::quantity_base_class Q, detail::quantity_base_class Lo, detail::quantity_base_class Hi>
-    requires
-        detail::quantity_base_family<Q, Lo> &&
-        detail::quantity_base_family<Q, Hi>
+    requires detail::convertible_to_common_quantity<Q, Lo, Hi>
 [[nodiscard]] constexpr detail::common_quantity_t<Q, Lo, Hi>
 clamp(Q const& v, Lo const& lo, Hi const& hi) noexcept
 {
@@ -479,8 +491,7 @@ clamp(Q const& v, Lo const& lo, Hi const& hi) noexcept
 // available when a reference is wanted, but only for a single representation.
 template<detail::quantity_base_class Q, detail::quantity_base_class Lo, detail::quantity_base_class Hi, class Comp>
     requires
-        detail::quantity_base_family<Q, Lo> &&
-        detail::quantity_base_family<Q, Hi> &&
+        detail::convertible_to_common_quantity<Q, Lo, Hi> &&
         std::strict_weak_order<Comp&, detail::common_quantity_t<Q, Lo, Hi> const&, detail::common_quantity_t<Q, Lo, Hi> const&>
 [[nodiscard]] constexpr detail::common_quantity_t<Q, Lo, Hi>
 clamp(Q const& v, Lo const& lo, Hi const& hi, Comp&& comp)
@@ -527,15 +538,15 @@ struct std::hash<Q>
 template<iris::units::detail::quantity_base_class Q, class CharT>
 struct std::formatter<Q, CharT> : std::formatter<iris::units::detail::value_type_t<Q>, CharT>
 {
-    template<class Context>
-    Context::iterator format(Q const& q, Context& ctx) const
+    auto format(Q const& q, auto& ctx) const
     {
-        auto out = std::formatter<iris::units::detail::value_type_t<Q>, CharT>::format(q.value, ctx);
-        if constexpr (iris::units::has_unit_symbol<Q, CharT>) {
-            out = std::ranges::copy(iris::units::unit_symbol_v<Q, CharT>, std::move(out)).out;
-        }
-        return out;
+        return std::formatter<iris::units::detail::value_type_t<Q>, CharT>::format(q.value, ctx);
     }
 };
+
+template<iris::units::detail::quantity_base_class Q, class CharT>
+    requires iris::units::has_unit_symbol<Q, CharT>
+struct std::formatter<Q, CharT> : iris::units::detail::unit_formatter<Q, CharT>
+{};
 
 #endif

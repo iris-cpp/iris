@@ -104,13 +104,6 @@ quantity_cast(Q const& q) noexcept
     return To{static_cast<detail::value_type_t<To>>(q.value)};
 }
 
-template<numeric_arithmetic ToValueT, quantity_class Q>
-[[nodiscard]] constexpr detail::rebind_t<Q, ToValueT>
-quantity_cast(Q const& q) noexcept
-{
-    return detail::rebind_t<Q, ToValueT>{static_cast<ToValueT>(q.value)};
-}
-
 // Declares the deduction guide for a quantity family, so that `DerivedClass{value}`
 // deduces `DerivedClass<decltype(value)>`
 #define IRIS_UNITS_QUANTITY(ns, class_name, ...) \

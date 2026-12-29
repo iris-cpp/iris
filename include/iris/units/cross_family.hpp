@@ -150,13 +150,6 @@ quantity_cast(Q const& q) noexcept
     return To{iris::multiply_by_ratio<detail::value_type_t<To>, factor>(q.value)};
 }
 
-template<numeric_arithmetic ToValueT, quotient_quantity_class Q>
-[[nodiscard]] constexpr detail::rebind_t<Q, ToValueT>
-quantity_cast(Q const& q) noexcept
-{
-    return detail::rebind_t<Q, ToValueT>{static_cast<ToValueT>(q.value)};
-}
-
 template<class Num, class Den>
     requires detail::quotient_operands<Num, Den>
 class quotient_quantity final : public detail::quantity_base<detail::value_type_t<Num>>

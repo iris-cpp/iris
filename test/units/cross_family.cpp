@@ -56,13 +56,6 @@ IRIS_UNITS_RATIO_QUANTITY(, Second);
 template<class T>
 using Hour = Second<T, std::ratio<3600>>;
 
-template<iris::units::ordered_linear T>
-struct MinPrefMax final : iris::units::min_pref_max<T>
-{
-    using iris::units::min_pref_max<T>::min_pref_max;
-};
-IRIS_UNITS_MIN_PREF_MAX(, MinPrefMax);
-
 using PxPerEm = quotient_quantity<Pixel<double>, Em<double>>;
 using PxPerM = quotient_quantity<Pixel<double>, meter<double>>;
 using PxPerCm = quotient_quantity<Pixel<double>, centimeter<double>>;
@@ -71,9 +64,6 @@ using KmPerH = quotient_quantity<kilometer<double>, Hour<double>>;
 
 template<class Num, class Den>
 concept has_quotient_type = requires { typename quotient_quantity<Num, Den>; };
-
-template<class To, class Q>
-concept has_quantity_cast = requires(Q const& q) { iris::units::quantity_cast<To>(q); };
 
 // ---------------------------------------------------
 
@@ -121,21 +111,22 @@ TEST_CASE("A / B", "[units][cross_family]")
 
 TEST_CASE("application", "[units][cross_family]")
 {
-    constexpr auto px_per_m = Pixel{4600.0} / meter{1.0};
-    constexpr auto px_per_em = Pixel{16.0f} / Em{1.0f};
-
-    STATIC_CHECK(std::same_as<decltype(px_per_m * centimeter<int>{}), Pixel<double>>);
-    STATIC_CHECK(std::same_as<decltype(centimeter<int>{} * px_per_m), Pixel<double>>);
-    STATIC_CHECK((px_per_m * centimeter<int>{150}).value == 6900.0);
-    STATIC_CHECK((centimeter<int>{-50} * px_per_m).value == -2300.0);
-
-    STATIC_CHECK(std::same_as<decltype(px_per_em * Em<float>{}), Pixel<float>>);
-    STATIC_CHECK(std::same_as<decltype(px_per_em * Em<double>{}), Pixel<double>>);
-    STATIC_CHECK((Em{0.5} * px_per_em).value == 8.0);
-
-    STATIC_CHECK(std::same_as<decltype(Pixel<double>{} / px_per_em), Em<double>>);
-    STATIC_CHECK((Pixel{8.0} / px_per_em).value == 0.5);
-    STATIC_CHECK((Pixel{2300.0} / px_per_m).value == 0.5);
+    {
+        constexpr auto px_per_m = Pixel{4600.0} / meter{1.0};
+        STATIC_CHECK(std::same_as<decltype(px_per_m * centimeter<int>{}), Pixel<double>>);
+        STATIC_CHECK(std::same_as<decltype(centimeter<int>{} * px_per_m), Pixel<double>>);
+        STATIC_CHECK((px_per_m * centimeter<int>{150}).value == 6900.0);
+        STATIC_CHECK((centimeter<int>{-50} * px_per_m).value == -2300.0);
+        STATIC_CHECK((Pixel{2300.0} / px_per_m).value == 0.5);
+    }
+    {
+        constexpr auto px_per_em = Pixel{16.0f} / Em{1.0f};
+        STATIC_CHECK(std::same_as<decltype(px_per_em * Em<float>{}), Pixel<float>>);
+        STATIC_CHECK(std::same_as<decltype(px_per_em * Em<double>{}), Pixel<double>>);
+        STATIC_CHECK((Em{0.5} * px_per_em).value == 8.0);
+        STATIC_CHECK(std::same_as<decltype(Pixel<double>{} / px_per_em), Em<double>>);
+        STATIC_CHECK((Pixel{8.0} / px_per_em).value == 0.5);
+    }
 
     STATIC_CHECK(std::same_as<decltype(meter<int>{} / KmPerH{}), Hour<double>>);
     STATIC_CHECK((meter<int>{18'000} / KmPerH{36.0}).value == 0.5);
@@ -152,9 +143,11 @@ TEST_CASE("application", "[units][cross_family]")
 
 TEST_CASE("inverse", "[units][cross_family]")
 {
-    constexpr auto em_per_px = 1 / PxPerEm{16.0};
-    STATIC_CHECK(std::same_as<decltype(em_per_px), quotient_quantity<Em<double>, Pixel<double>> const>);
-    STATIC_CHECK(em_per_px.value == 0.0625);
+    {
+        constexpr auto em_per_px = 1 / PxPerEm{16.0};
+        STATIC_CHECK(std::same_as<decltype(em_per_px), quotient_quantity<Em<double>, Pixel<double>> const>);
+        STATIC_CHECK(em_per_px.value == 0.0625);
+    }
     STATIC_CHECK((8.0f / PxPerEm{16.0}).value == 0.5);
 
     STATIC_CHECK(!has_divide<bool, PxPerEm>);
@@ -162,42 +155,40 @@ TEST_CASE("inverse", "[units][cross_family]")
 
 TEST_CASE("composition", "[units][cross_family]")
 {
-    constexpr PxPerM px_per_m{4600.0};
-    constexpr PxPerEm px_per_em{16.0};
-    constexpr auto em_per_px = 1 / px_per_em;
     using EmPerM = quotient_quantity<Em<double>, meter<double>>;
 
-    STATIC_CHECK(std::same_as<decltype(em_per_px * px_per_m), EmPerM>);
-    STATIC_CHECK(std::same_as<decltype(px_per_m * em_per_px), EmPerM>);
-    STATIC_CHECK((em_per_px * px_per_m).value == 287.5);
-    STATIC_CHECK((px_per_m * em_per_px).value == 287.5);
+    {
+        constexpr PxPerM px_per_m{4600.0};
+        constexpr auto em_per_px = 1 / PxPerEm{16.0};
+        STATIC_CHECK(std::same_as<decltype(em_per_px * px_per_m), EmPerM>);
+        STATIC_CHECK(std::same_as<decltype(px_per_m * em_per_px), EmPerM>);
+        STATIC_CHECK((em_per_px * px_per_m).value == 287.5);
+        STATIC_CHECK((px_per_m * em_per_px).value == 287.5);
+    }
     STATIC_CHECK(std::same_as<decltype(PxPerCm{} * KmPerH{}), quotient_quantity<Pixel<double>, Hour<double>>>);
     STATIC_CHECK((PxPerCm{0.5} * KmPerH{2.0}).value == 100'000.0);
 
-    // common numerator
-    STATIC_CHECK(std::same_as<decltype(px_per_m / px_per_em), EmPerM>);
-    STATIC_CHECK((px_per_m / px_per_em).value == 287.5);
-
-    // common denominator
+    STATIC_CHECK(std::same_as<decltype(PxPerM{} / PxPerEm{}), EmPerM>);
+    STATIC_CHECK((PxPerM{4600.0} / PxPerEm{16.0}).value == 287.5);
     {
         constexpr quotient_quantity<Em<double>, centimeter<double>> em_per_cm{2.0};
-        STATIC_CHECK(std::same_as<decltype(px_per_m / em_per_cm), PxPerEm>);
-        STATIC_CHECK((px_per_m / em_per_cm).value == 23.0);
+        STATIC_CHECK(std::same_as<decltype(PxPerM{} / em_per_cm), PxPerEm>);
+        STATIC_CHECK((PxPerM{4600.0} / em_per_cm).value == 23.0);
     }
-
-    // cancellation
-    STATIC_CHECK(std::same_as<decltype(px_per_em * em_per_px), double>);
-    STATIC_CHECK(px_per_em * em_per_px == 1.0);
-    STATIC_CHECK(PxPerCm{46.0} * (meter{1.0} / Pixel{4600.0}) == 1.0);
-    STATIC_CHECK(std::same_as<decltype(PxPerCm{} / px_per_m), double>);
-    STATIC_CHECK(PxPerCm{92.0} / px_per_m == 2.0);
-
-    // different value types
     {
-        constexpr quotient_quantity<Pixel<float>, Em<float>> px_per_em_f{20.0f};
-        STATIC_CHECK(std::same_as<decltype(px_per_m / px_per_em_f), EmPerM>);
-        STATIC_CHECK((px_per_m / px_per_em_f).value == 230.0);
+        constexpr quotient_quantity<Pixel<float>, Em<float>> px_per_em{20.0f};
+        STATIC_CHECK(std::same_as<decltype(PxPerM{} / px_per_em), EmPerM>);
+        STATIC_CHECK((PxPerM{4600.0} / px_per_em).value == 230.0);
     }
+
+    {
+        constexpr PxPerEm px_per_em{16.0};
+        STATIC_CHECK(std::same_as<decltype(px_per_em * (1 / px_per_em)), double>);
+        STATIC_CHECK(px_per_em * (1 / px_per_em) == 1.0);
+    }
+    STATIC_CHECK(PxPerCm{46.0} * (meter{1.0} / Pixel{4600.0}) == 1.0);
+    STATIC_CHECK(std::same_as<decltype(PxPerCm{} / PxPerM{}), double>);
+    STATIC_CHECK(PxPerCm{92.0} / PxPerM{4600.0} == 2.0);
 
     STATIC_CHECK(!has_multiply<PxPerM, PxPerEm>);
     STATIC_CHECK(!has_multiply<PxPerEm, MPerS>);

@@ -505,6 +505,27 @@ struct AbsoluteLength final : iris::units::quantity<T>
 };
 IRIS_UNITS_QUANTITY(, AbsoluteLength);
 
+template<class T>
+struct NotEnabled final : iris::units::quantity<T>
+{
+    using iris::units::quantity<T>::quantity;
+};
+
+TEST_CASE("not enabled", "[units][quantity]")
+{
+    using Q = NotEnabled<double>;
+
+    STATIC_CHECK(!iris::units::unit_class<Q>);
+    STATIC_CHECK(!quantity_class<Q>);
+    STATIC_CHECK(!has_unary_plus<Q>);
+    STATIC_CHECK(!has_unary_minus<Q>);
+    STATIC_CHECK(!has_plus<Q, Q>);
+    STATIC_CHECK(!has_multiply<Q, double>);
+    STATIC_CHECK(!has_equal<Q, Q>);
+    STATIC_CHECK(!has_quantity_cast<float, Q>);
+    STATIC_CHECK(!std::formattable<Q, char>);
+}
+
 TEST_CASE("derived: type traits", "[units][quantity]")
 {
     STATIC_CHECK(quantity_class<RelativeLength<double>>);
