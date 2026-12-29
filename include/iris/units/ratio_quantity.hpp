@@ -163,9 +163,8 @@ template<numeric_arithmetic To, class Factor, numeric_arithmetic From>
         return iris::multiply_by_ratio<To, Factor>(value);
 
     } else if constexpr (std::floating_point<From>) {
-        // `float` cannot represent the products required for the range check
-        using wide = std::common_type_t<From, double>;
-        return detail::checked_cast<To>(iris::multiply_by_ratio<wide, Factor>(value));
+        // `0.7f * 10` is 7 in `float`, but less than 7 in `double`
+        return detail::checked_cast<To>(iris::multiply_by_ratio<From, Factor>(value));
 
     } else {
         return detail::checked_cast<To>(iris::detail::multiply_by_ratio_exactly<Factor>(value));

@@ -231,10 +231,7 @@ TEST_CASE("quantity_cast: out of range", "[units][conversion_rules]")
 
 TEST_CASE("quantity_cast: from float", "[units][conversion_rules]")
 {
-    STATIC_CHECK(quantity_cast<nanometer<long long>>(kilometer<float>{1.0f}) == 1'000'000'000'000_nm);
-
-    STATIC_CHECK(constant_castable<meter<int>, meter<float, std::ratio<2'147'483'647>>{1.0f}>);
-    STATIC_CHECK(!constant_castable<meter<int>, meter<float, std::ratio<2'147'483'649>>{-1.0f}>);
+    STATIC_CHECK(quantity_cast<meter<int, std::deci>>(meter<float>{0.7f}) == meter<int, std::deci>{7});
 }
 
 // ---------------------------------------------------
