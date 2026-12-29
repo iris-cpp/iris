@@ -102,10 +102,9 @@ TEST_CASE("construction", "[units][min_pref_max]")
 TEST_CASE("conversion", "[units][min_pref_max]")
 {
     STATIC_CHECK(std::is_convertible_v<MPM_f, MPM_d>);
-    STATIC_CHECK(!std::is_convertible_v<MPM_d, MPM_f>);
-    STATIC_CHECK(std::is_constructible_v<MPM_f, MPM_d>);
+    STATIC_CHECK(std::is_convertible_v<MPM_d, MPM_f>);
     STATIC_CHECK(std::is_convertible_v<MPM_rel_f, MPM_rel_d>);
-    STATIC_CHECK(!std::is_convertible_v<MPM_rel_d, MPM_rel_f>);
+    STATIC_CHECK(std::is_convertible_v<MPM_rel_d, MPM_rel_f>);
     STATIC_CHECK(!std::is_constructible_v<MPM_rel_d, MPM_d>);
 
     constexpr MPM_f f{0.0f, 0.5f, 1.0f};
@@ -148,7 +147,9 @@ TEST_CASE("addition", "[units][min_pref_max]")
     STATIC_CHECK(compound == MPM_d{0.25, 1.0, 3.0});
 
     STATIC_CHECK(compound_addable<MPM_d, MPM_f>);
-    STATIC_CHECK(!compound_addable<MPM_f, MPM_d>);
+    STATIC_CHECK(compound_addable<MPM_f, MPM_d>);
+    STATIC_CHECK(compound_addable<MPM_rel_f, MPM_rel_d>);
+    STATIC_CHECK(!compound_addable<MPM_d, MPM_rel_d>);
 
     STATIC_CHECK(!subtractable<MPM_d, MPM_d>);
     STATIC_CHECK(!compound_subtractable<MPM_d, MPM_d>);

@@ -44,6 +44,10 @@ concept quantity_family = unit_family_of<quantity, Qs...>;
 
 // -------------------------------------------------
 
+template<class To, quantity_class Q>
+    requires std::same_as<std::remove_cvref_t<To>, To> && quantity_family<To, Q>
+[[nodiscard]] constexpr To quantity_cast(Q const& q) noexcept;
+
 // Base class for defining a strongly-typed "quantity" class.
 //
 // The derived class must be a class template whose first parameter is the
@@ -81,14 +85,31 @@ public:
     using detail::quantity_base<T>::quantity_base;
 
     template<class Self, class Target>
-        requires (!std::same_as<Self, Target>) && quantity_family<Self, Target>
+        requires
+            (!std::same_as<Self, Target>) &&
+            quantity_family<Self, Target> &&
+            (std::floating_point<detail::value_type_t<Target>> || std::integral<T>)
     [[nodiscard]] constexpr
-    explicit(!dominant_unit<Target, Self>)
     operator Target(this Self const& self) noexcept
     {
-        return Target{static_cast<detail::value_type_t<Target>>(self.value)};
+        return units::quantity_cast<Target>(self);
     }
 };
+
+template<class To, quantity_class Q>
+    requires std::same_as<std::remove_cvref_t<To>, To> && quantity_family<To, Q>
+[[nodiscard]] constexpr To
+quantity_cast(Q const& q) noexcept
+{
+    return To{static_cast<detail::value_type_t<To>>(q.value)};
+}
+
+template<numeric_arithmetic ToValueT, quantity_class Q>
+[[nodiscard]] constexpr detail::rebind_t<Q, ToValueT>
+quantity_cast(Q const& q) noexcept
+{
+    return detail::rebind_t<Q, ToValueT>{static_cast<ToValueT>(q.value)};
+}
 
 // Declares the deduction guide for a quantity family, so that `DerivedClass{value}`
 // deduces `DerivedClass<decltype(value)>`

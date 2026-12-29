@@ -68,6 +68,10 @@ public:
         : value(value)
     {}
 
+    template<std::floating_point U>
+        requires std::integral<T>
+    explicit quantity_base(U) = delete;
+
     [[nodiscard]] constexpr explicit operator T() const noexcept
     {
         return value;
@@ -156,13 +160,12 @@ public:
         )};
     }
 
-    template<class Self, class Other>
-        requires dominant_unit<Self, Other>
+    template<class Self, quantity_base_class Other>
+        requires requires(Self& self, Other const& other) { self = self + other; }
     constexpr Self&
     operator+=(this Self& self, Other const& other) noexcept
     {
-        self.value += other.value;
-        return self;
+        return self = self + other;
     }
 
     template<class Self, class Other>
@@ -176,33 +179,30 @@ public:
         )};
     }
 
-    template<class Self, class Other>
-        requires dominant_unit<Self, Other>
+    template<class Self, quantity_base_class Other>
+        requires requires(Self& self, Other const& other) { self = self - other; }
     constexpr Self&
     operator-=(this Self& self, Other const& other) noexcept
     {
-        self.value -= other.value;
-        return self;
+        return self = self - other;
     }
 
     // ----------------------------------------------------
 
     template<class Self, numeric_arithmetic U>
-        requires dominant<value_type_t<Self>, U>
+        requires requires(Self& self, U scalar) { self = self * scalar; }
     constexpr Self&
     operator*=(this Self& self, U scalar) noexcept
     {
-        self.value *= scalar;
-        return self;
+        return self = self * scalar;
     }
 
     template<class Self, numeric_arithmetic U>
-        requires dominant<value_type_t<Self>, U>
+        requires requires(Self& self, U scalar) { self = self / scalar; }
     constexpr Self&
     operator/=(this Self& self, U scalar) noexcept
     {
-        self.value /= scalar;
-        return self;
+        return self = self / scalar;
     }
 
     // ----------------------------------------------------
@@ -259,27 +259,19 @@ public:
     // ----------------------------------------------------
 
     template<class Self, numeric_arithmetic U>
-        requires
-            std::integral<value_type_t<Self>> &&
-            std::integral<U> &&
-            dominant<value_type_t<Self>, U>
+        requires requires(Self& self, U scalar) { self = self % scalar; }
     constexpr Self&
     operator%=(this Self& self, U scalar) noexcept
     {
-        self.value %= scalar;
-        return self;
+        return self = self % scalar;
     }
 
-    template<class Self, class Other>
-        requires
-            std::integral<value_type_t<Self>> &&
-            std::integral<value_type_t<Other>> &&
-            dominant_unit<Self, Other>
+    template<class Self, quantity_base_class Other>
+        requires requires(Self& self, Other const& other) { self = self % other; }
     constexpr Self&
     operator%=(this Self& self, Other const& other) noexcept
     {
-        self.value %= other.value;
-        return self;
+        return self = self % other;
     }
 
     template<class Self, numeric_arithmetic U>

@@ -52,8 +52,8 @@ TEST_CASE("basic type traits", "[units]")
     STATIC_CHECK(std::same_as<std::common_type_t<my_quantity<short>, my_quantity<short>>, my_quantity<short>>);
 
     STATIC_CHECK(std::same_as<std::common_type_t<my_quantity<short>, my_quantity<unsigned short>>, my_quantity<int>>);
-    STATIC_CHECK(!std::is_convertible_v<my_quantity<short>, my_quantity<unsigned short>>);
-    STATIC_CHECK(!std::is_convertible_v<my_quantity<unsigned short>, my_quantity<short>>);
+    STATIC_CHECK(std::is_convertible_v<my_quantity<short>, my_quantity<unsigned short>>);
+    STATIC_CHECK(std::is_convertible_v<my_quantity<unsigned short>, my_quantity<short>>);
 
     STATIC_CHECK(std::same_as<std::common_type_t<my_quantity<float> const, my_quantity<double>&>, my_quantity<double>>);
     STATIC_CHECK(std::same_as<std::common_type_t<my_quantity<int>&&, my_quantity<int> const&>, my_quantity<int>>);
@@ -138,7 +138,7 @@ TEST_CASE("construction", "[units][quantity]")
     STATIC_CHECK(!std::is_convertible_v<double, my_quantity<double>>);
 
     STATIC_CHECK(std::is_constructible_v<my_quantity<float>, double>);
-    STATIC_CHECK(std::is_constructible_v<my_quantity<int>, double>);
+    STATIC_CHECK(!std::is_constructible_v<my_quantity<int>, double>);
     STATIC_CHECK(std::is_constructible_v<my_quantity<int>, long long>);
 
     STATIC_CHECK(std::is_constructible_v<my_quantity<unsigned>, int>);
@@ -166,17 +166,22 @@ TEST_CASE("conversion", "[units][quantity]")
         STATIC_CHECK(d.value == 1.5);
     }
 
-    STATIC_CHECK(!std::is_convertible_v<my_quantity<double>, my_quantity<float>>);
-    STATIC_CHECK(std::is_constructible_v<my_quantity<double>, my_quantity<float>>);
+    STATIC_CHECK(std::is_convertible_v<my_quantity<double>, my_quantity<float>>);
+    STATIC_CHECK(std::is_convertible_v<my_quantity<long long>, my_quantity<int>>);
+    STATIC_CHECK(std::is_convertible_v<my_quantity<unsigned>, my_quantity<int>>);
 
     STATIC_CHECK(!std::is_convertible_v<my_quantity<double>, my_quantity<int>>);
-
-    STATIC_CHECK(std::is_constructible_v<my_quantity<int>, my_quantity<double>>);
-    STATIC_CHECK(!std::is_convertible_v<my_quantity<unsigned>, my_quantity<int>>);
+    STATIC_CHECK(!std::is_constructible_v<my_quantity<int>, my_quantity<double>>);
 
     {
-        constexpr my_quantity<int> i{my_quantity<double>{2.75}};
-        STATIC_CHECK(i.value == 2); // static_cast truncates toward zero
+        constexpr auto i = iris::units::quantity_cast<my_quantity<int>>(my_quantity<double>{2.75});
+        STATIC_CHECK(std::same_as<decltype(i), my_quantity<int> const>);
+        STATIC_CHECK(i.value == 2);
+    }
+    {
+        constexpr auto i = iris::units::quantity_cast<int>(my_quantity<double>{-2.75});
+        STATIC_CHECK(std::same_as<decltype(i), my_quantity<int> const>);
+        STATIC_CHECK(i.value == -2);
     }
 }
 
@@ -188,6 +193,10 @@ TEST_CASE("comparison", "[units][quantity]")
     STATIC_CHECK(std::same_as<decltype(my_quantity<double>{} <=> my_quantity<double>{}), std::partial_ordering>);
     STATIC_CHECK(std::same_as<decltype(my_quantity<int>{} <=> my_quantity<double>{}), std::partial_ordering>);
     STATIC_CHECK(std::same_as<decltype(my_quantity<int>{} <=> my_quantity<long long>{}), std::strong_ordering>);
+
+    // Same as primitive's semantics
+    STATIC_CHECK(!(my_quantity<int>{-1} < my_quantity<unsigned>{1}));
+    STATIC_CHECK(my_quantity<long long>{-1} < my_quantity<unsigned>{1});
 }
 
 // ---------------------------------------------------
@@ -284,8 +293,9 @@ TEST_CASE("addition / subtraction", "[units][quantity]")
 
     STATIC_CHECK(has_plus_assign<my_quantity<double>, my_quantity<float>>);
     STATIC_CHECK(has_plus_assign<my_quantity<long long>, my_quantity<int>>);
-    STATIC_CHECK(!has_plus_assign<my_quantity<float>, my_quantity<double>>);
-    STATIC_CHECK(!has_plus_assign<my_quantity<int>, my_quantity<long long>>);
+    STATIC_CHECK(has_plus_assign<my_quantity<float>, my_quantity<double>>);
+    STATIC_CHECK(has_plus_assign<my_quantity<int>, my_quantity<long long>>);
+    STATIC_CHECK(!has_plus_assign<my_quantity<int>, my_quantity<double>>);
     STATIC_CHECK(!has_minus_assign<my_quantity<int>, my_quantity<double>>);
     {
         my_quantity<double> d{1.0};
@@ -341,9 +351,25 @@ TEST_CASE("arithmetic ops (scalar)", "[units][quantity]")
 
     STATIC_CHECK(has_multiply_assign<my_quantity<double>, int>);
     STATIC_CHECK(has_multiply_assign<my_quantity<double>, float>);
+    STATIC_CHECK(has_multiply_assign<my_quantity<float>, double>);
+    STATIC_CHECK(has_multiply_assign<my_quantity<int>, long long>);
+    STATIC_CHECK(has_multiply_assign<my_quantity<short>, int>);
     STATIC_CHECK(!has_multiply_assign<my_quantity<int>, double>);
-    STATIC_CHECK(!has_multiply_assign<my_quantity<float>, double>);
     STATIC_CHECK(!has_divide_assign<my_quantity<int>, float>);
+    {
+        my_quantity<float> f{3.0f};
+        f *= 0.5;
+        REQUIRE(f.value == 1.5f);
+        f /= 0.5;
+        REQUIRE(f.value == 3.0f);
+    }
+    {
+        my_quantity<int> compound{-6};
+        compound /= 2u;
+        my_quantity<int> binary{-6};
+        binary = binary / 2u;
+        REQUIRE(compound.value == binary.value);
+    }
     {
         my_quantity<double> d{3.0};
         d *= 2;
@@ -418,7 +444,14 @@ TEST_CASE("mod", "[units][quantity]")
     STATIC_CHECK(std::same_as<decltype(my_quantity<int>{} % my_quantity<long long>{}), my_quantity<long long>>);
     STATIC_CHECK(std::same_as<decltype(my_quantity<short>{} % short{3}), my_quantity<short>>);
     STATIC_CHECK(has_modulo_assign<my_quantity<long long>, int>);
-    STATIC_CHECK(!has_modulo_assign<my_quantity<int>, long long>);
+    STATIC_CHECK(has_modulo_assign<my_quantity<int>, long long>);
+    {
+        my_quantity<int> compound{-7};
+        compound %= my_quantity<unsigned>{3u};
+        my_quantity<int> binary{-7};
+        binary = binary % my_quantity<unsigned>{3u};
+        REQUIRE(compound.value == binary.value);
+    }
 
     STATIC_CHECK(!has_modulo<my_quantity<double>, int>);
     STATIC_CHECK(!has_modulo<my_quantity<double>, my_quantity<double>>);
@@ -491,20 +524,13 @@ TEST_CASE("derived: construction / conversion", "[units][quantity]")
     STATIC_CHECK(std::same_as<decltype(c), RelativeLength<double> const>);
     STATIC_CHECK(std::same_as<decltype(RelativeLength{c}), RelativeLength<double>>);
 
-    STATIC_CHECK(std::is_convertible_v<RelativeLength<float>, RelativeLength<double>>);
-    STATIC_CHECK(!std::is_convertible_v<RelativeLength<double>, RelativeLength<float>>);
-    STATIC_CHECK(std::is_constructible_v<RelativeLength<float>, RelativeLength<double>>);
-
-    // -------------------------------------------
-
     // other family: never
     STATIC_CHECK(!std::is_constructible_v<RelativeLength<double>, AbsoluteLength<double>>);
     STATIC_CHECK(!std::is_constructible_v<RelativeLength<double>, AbsoluteLength<float>>);
 
-    // within a family: common_type direction implicit, the other explicit
+    // within a family: implicit unless a fraction can be lost
     STATIC_CHECK(std::is_convertible_v<RelativeLength<float>, RelativeLength<double>>);
-    STATIC_CHECK(!std::is_convertible_v<RelativeLength<double>, RelativeLength<float>>);
-    STATIC_CHECK(std::is_constructible_v<RelativeLength<float>, RelativeLength<double>>);
+    STATIC_CHECK(std::is_convertible_v<RelativeLength<double>, RelativeLength<float>>);
 }
 
 TEST_CASE("derived: operators", "[units][quantity]")
@@ -570,7 +596,7 @@ TEST_CASE("derived: operators", "[units][quantity]")
     REQUIRE(m.value == 11.0);
     m /= 4.0f;
     REQUIRE(m.value == 2.75);
-    STATIC_CHECK(!has_plus_assign<RelativeLength<float>, RelativeLength<double>>);
+    STATIC_CHECK(has_plus_assign<RelativeLength<float>, RelativeLength<double>>);
 }
 
 TEST_CASE("derived: integral", "[units][quantity]")
@@ -670,7 +696,7 @@ TEMPLATE_TEST_CASE("trunc (floating point)", "[units][quantity]", float, double)
     CHECK(trunc(Q{T{2}}) == Q{T{2}});
     CHECK(trunc(Q{}) == Q{});
 
-    CHECK(trunc(Q{T{-2.7}}) == Q{static_cast<T>(static_cast<my_quantity<int>>(Q{T{-2.7}}).value)});
+    CHECK(trunc(Q{T{-2.7}}) == Q{static_cast<T>(iris::units::quantity_cast<int>(Q{T{-2.7}}).value)});
 
     CHECK(trunc(std::numeric_limits<Q>::infinity()) == std::numeric_limits<Q>::infinity());
     CHECK(trunc(-std::numeric_limits<Q>::infinity()) == -std::numeric_limits<Q>::infinity());

@@ -186,15 +186,6 @@ template<class First, class... Rest>
     requires unit_family<First, Rest...>
 using common_unit_t = detail::rebind_t<First, common_value_type_t<First, Rest...>>;
 
-// `U` is the dominant unit among `U, Us...`, i.e., all are of the same unit family and
-// the value type of `U` dominates those of `Us...` (in the sense of `dominant`).
-// Converting from any of `Us...` to `U` is what the usual arithmetic conversions do,
-// so such a conversion is implicit while the reverse is explicit.
-template<class U, class... Us>
-concept dominant_unit =
-    unit_family<U, Us...> &&
-    dominant<detail::value_type_t<U>, detail::value_type_t<Us>...>;
-
 } // iris::units
 
 // -------------------------------------------------------------------------

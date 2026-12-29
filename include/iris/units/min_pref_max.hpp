@@ -182,7 +182,7 @@ public:
         requires
             (!std::same_as<Self, Target>) &&
             min_pref_max_family<Self, Target>
-    [[nodiscard]] constexpr explicit(!dominant_unit<Target, Self>)
+    [[nodiscard]] constexpr
     operator Target(this Self const& self) noexcept
     {
         using target_value_type = detail::value_type_t<Target>;
@@ -211,16 +211,12 @@ public:
         );
     }
 
-    template<class Self, class Other>
-        requires dominant_unit<Self, Other>
+    template<class Self, min_pref_max_class Other>
+        requires requires(Self& self, Other const& other) { self = self + other; }
     constexpr Self&
     operator+=(this Self& self, Other const& other) noexcept
     {
-        self.min_ += other.min_;
-        self.pref_ += other.pref_;
-        self.max_ += other.max_;
-        self.check_invariants();
-        return self;
+        return self = self + other;
     }
 
     // ----------------------------------------------------
@@ -243,22 +239,14 @@ public:
     constexpr Self&
     operator+=(this Self& self, T const& delta) noexcept
     {
-        self.min_ += delta;
-        self.pref_ += delta;
-        self.max_ += delta;
-        self.check_invariants();
-        return self;
+        return self = self + delta;
     }
 
     template<class Self>
     constexpr Self&
     operator-=(this Self& self, T const& delta) noexcept
     {
-        self.min_ -= delta;
-        self.pref_ -= delta;
-        self.max_ -= delta;
-        self.check_invariants();
-        return self;
+        return self = self - delta;
     }
 
     template<min_pref_max_class M>
