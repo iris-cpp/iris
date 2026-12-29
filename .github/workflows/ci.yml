@@ -117,12 +117,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: iris-cpp/cpp-warning-notifier@v0.7.0
+      - uses: iris-cpp/cpp-warning-notifier@v0.8
         with:
           IGNORE_NO_MARKER: true
           RUN_ID: ${{ github.run_id }}
           JOB_ID: ${{ job.check_run_id }}
-          WORKER_URL: https://cpp-warning-notifier.iris-cpp.org
           STEP_REGEX: '^Build Tests$'
           JOB_REGEX: '\[C\+\+(?<cppVersion>\d+)\] (?<vendorName>.+) (?<vendorVersion>.+) \((?<config>.+)\) / (?<component>.+)'
           ROW_HEADERS: '["component", "vendorName", "vendorVersion", "config"]'
