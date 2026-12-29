@@ -364,9 +364,6 @@ public:
         return q * scalar;
     }
 
-    template<class Self, quantity_base_class Other>
-    void operator*(this Self const&, Other const&) = delete;
-
     // ----------------------------------------------------
 
     template<class Self, numeric_arithmetic U>
@@ -388,10 +385,6 @@ public:
         auto const [a, b] = detail::common_operands<common>(self, other);
         return detail::divide<value_type_t<common>>(a, b);
     }
-
-    template<numeric_arithmetic U, quantity_base_class Q>
-        requires std::derived_from<Q, quantity_base> // depend on self type to avoid ODR
-    friend void operator/(U, Q const&) = delete;
 
     // ----------------------------------------------------
 
@@ -430,10 +423,6 @@ public:
         auto const [a, b] = detail::common_operands<result>(self, other);
         return result{detail::modulo<value_type_t<result>>(a, b)};
     }
-
-    template<numeric_arithmetic U, quantity_base_class Q>
-        requires std::derived_from<Q, quantity_base> // depend on self type to avoid ODR
-    friend void operator%(U, Q const&) = delete;
 };
 
 } // iris::units::detail
