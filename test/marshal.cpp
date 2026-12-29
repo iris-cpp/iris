@@ -453,6 +453,7 @@ struct WrapperTestCount final : iris::units::quantity<T>
 {
     using iris::units::quantity<T>::quantity;
 };
+IRIS_UNITS_QUANTITY(, WrapperTestCount);
 
 struct NonSerializableWrapper
 {

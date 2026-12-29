@@ -12,8 +12,14 @@
 
 #include <type_traits>
 #include <concepts>
+#include <ratio>
 
 namespace iris::units {
+
+template<class... Ts>
+concept mixed_signedness =
+    (std::signed_integral<Ts> || ...) &&
+    (std::unsigned_integral<Ts> || ...);
 
 template<class... Ts>
 concept compatible_value_type =
@@ -24,6 +30,13 @@ concept compatible_value_type =
 template<class Derived>
 struct unit_traits
 {};
+
+template<class Derived>
+inline constexpr bool enable_unit = false;
+
+#define IRIS_UNITS_ENABLE(ns, class_name) \
+    template<class... Params> \
+    inline constexpr bool ::iris::units::enable_unit<ns::class_name<Params...>> = true;
 
 namespace detail {
 
@@ -38,6 +51,7 @@ using rebind_t = unit_traits<std::remove_cvref_t<Derived>>::template rebind<U>;
 
 template<class Derived>
 concept unit_class_impl =
+    enable_unit<Derived> &&
     requires {
         typename value_type_t<Derived>;
         typename base_rebind_t<Derived, value_type_t<Derived>>;
@@ -78,6 +92,35 @@ concept same_unit_class_impl =
         DerivedA
     >;
 
+template<class Q>
+struct unit_ratio
+{
+    using type = std::ratio<1>;
+};
+template<class Q>
+using unit_ratio_t = unit_ratio<Q>::type;
+
+template<class Q>
+    requires requires { typename unit_traits<std::remove_cvref_t<Q>>::ratio_type; }
+struct unit_ratio<Q>
+{
+    using type = unit_traits<std::remove_cvref_t<Q>>::ratio_type;
+};
+
+template<class T, class U>
+struct sign_preserving_common_type : std::common_type<T, U> {};
+template<class T, class U>
+using sign_preserving_common_type_t = sign_preserving_common_type<T, U>::type;
+
+// `std::common_type_t` of different small unsigned integers is `int` due to the integral promotion
+template<std::unsigned_integral T, std::unsigned_integral U>
+struct sign_preserving_common_type<T, U> : std::make_unsigned<std::common_type_t<T, U>> {};
+
+template<class From, class To>
+concept implicitly_convertible_value =
+    std::floating_point<To> ||
+    (std::integral<From> && std::integral<To> && !mixed_signedness<From, To>);
+
 } // detail
 
 // `Derived = DerivedTT<T, ...>` is a unit class, i.e., a class
@@ -114,15 +157,18 @@ concept unit_family_of =
 } // iris::units
 
 // Specializations of the same unit class template share a common type whose value
-// type is the common type of theirs
+// type is the common type of theirs with the signedness preserved
 template<
     template<class...> class DerivedTT,
     class T, class U, class... Rest
 >
-    requires iris::units::unit_family_with<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>>
+    requires
+        iris::units::unit_family_with<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>> &&
+        (!iris::units::mixed_signedness<T, U>) &&
+        requires { typename DerivedTT<iris::units::detail::sign_preserving_common_type_t<T, U>, Rest...>; }
 struct std::common_type<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>>
 {
-    using type = DerivedTT<std::common_type_t<T, U>, Rest...>;
+    using type = DerivedTT<iris::units::detail::sign_preserving_common_type_t<T, U>, Rest...>;
 };
 
 // A base unit and a derived unit have no common type
@@ -155,49 +201,29 @@ struct std::common_type<
 
 // -------------------------------------------------------------------------
 
-namespace iris::units {
-
-// The value type shared by the units in `Units...`, i.e., `symmetric_common_type_t`
-// of their value types.
-template<class... Units>
-struct common_value_type
-{};
-template<class... Units>
-using common_value_type_t = common_value_type<Units...>::type;
-
-template<class... Units>
-    requires
-        unit_family<Units...> &&
-        compatible_value_type<detail::value_type_t<Units>...>
-struct common_value_type<Units...>
-    : symmetric_common_type<detail::value_type_t<Units>...>
-{};
-
-// The unit type of `First` rebound to the common value type of `First, Rest...`.
-template<class First, class... Rest>
-    requires unit_family<First, Rest...>
-using common_unit_t = detail::rebind_t<First, common_value_type_t<First, Rest...>>;
-
-// `U` is the dominant unit among `U, Us...`, i.e., all are of the same unit family and
-// the value type of `U` dominates those of `Us...` (in the sense of `dominant`).
-// Converting from any of `Us...` to `U` is what the usual arithmetic conversions do,
-// so such a conversion is implicit while the reverse is explicit.
-template<class U, class... Us>
-concept dominant_unit =
-    unit_family<U, Us...> &&
-    dominant<detail::value_type_t<U>, detail::value_type_t<Us>...>;
-
-} // iris::units
-
-// -------------------------------------------------------------------------
-
 namespace iris::units::detail {
 
 // Tag for constructors whose invariants are guaranteed by the caller; the runtime
-// check is replaced by `assert`.
+// check is replaced by `assert`
 struct invariants_always_satisfied_t { constexpr explicit invariants_always_satisfied_t() = default; };
 inline constexpr invariants_always_satisfied_t invariants_always_satisfied{};
 
 } // iris::units::detail
+
+// -------------------------------------------------------------------------
+
+namespace iris::units {
+
+// `Q` is a free module of rank one over its value type, whose basis is the unit `Q{1}`
+template<class Q>
+concept rank_one_free_module =
+    unit_class<Q> &&
+    numeric_arithmetic<detail::value_type_t<Q>> &&
+    std::constructible_from<Q, detail::value_type_t<Q>> &&
+    requires(Q const& q) {
+        static_cast<detail::value_type_t<Q>>(q);
+    };
+
+} // iris::units
 
 #endif
