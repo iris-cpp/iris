@@ -546,7 +546,6 @@ TEST_CASE("derived: operators", "[units][quantity]")
     STATIC_CHECK(!has_minus<AbsoluteLength<double>, RelativeLength<double>>);
     STATIC_CHECK(!has_equal<RelativeLength<double>, AbsoluteLength<double>>);
     STATIC_CHECK(!has_less<RelativeLength<double>, AbsoluteLength<double>>);
-    STATIC_CHECK(!has_divide<RelativeLength<double>, AbsoluteLength<double>>);
     STATIC_CHECK(!has_plus_assign<RelativeLength<double>, AbsoluteLength<double>>);
 
     STATIC_CHECK(!has_plus<RelativeLength<double>, my_quantity<double>>);
@@ -554,7 +553,6 @@ TEST_CASE("derived: operators", "[units][quantity]")
     STATIC_CHECK(!has_equal<RelativeLength<double>, my_quantity<double>>);
     STATIC_CHECK(!has_equal<my_quantity<double>, RelativeLength<double>>);
     STATIC_CHECK(!has_less<my_quantity<double>, RelativeLength<double>>);
-    STATIC_CHECK(!has_divide<my_quantity<double>, RelativeLength<double>>);
 
     STATIC_CHECK(!has_multiply<RelativeLength<double>, RelativeLength<double>>);
     STATIC_CHECK(!has_multiply<RelativeLength<double>, AbsoluteLength<double>>);

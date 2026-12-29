@@ -199,4 +199,20 @@ inline constexpr invariants_always_satisfied_t invariants_always_satisfied{};
 
 } // iris::units::detail
 
+// -------------------------------------------------------------------------
+
+namespace iris::units {
+
+// `Q` is a free module of rank one over its value type, whose basis is the unit `Q{1}`
+template<class Q>
+concept rank_one_free_module =
+    unit_class<Q> &&
+    numeric_arithmetic<detail::value_type_t<Q>> &&
+    std::constructible_from<Q, detail::value_type_t<Q>> &&
+    requires(Q const& q) {
+        static_cast<detail::value_type_t<Q>>(q);
+    };
+
+} // iris::units
+
 #endif
