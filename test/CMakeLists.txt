@@ -239,6 +239,7 @@ if(PROJECT_IS_TOP_LEVEL)
         foreach(test_name IN LISTS IRIS_TEST_UNITS_TESTS)
             iris_define_internal_subdir_test(units ${test_name} ${test_name}.cpp)
         endforeach()
+        iris_define_test_headers(iris_units_quantity units/quantity_test.hpp)
 
         set(
             IRIS_TEST_NGRAM_TESTS
