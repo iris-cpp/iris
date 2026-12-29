@@ -91,28 +91,16 @@ concept quotient_quantity_class = detail::is_quotient_quantity<std::remove_cvref
 namespace detail {
 
 template<class Q>
-struct unit_ratio
-{
-    using type = std::ratio<1>;
-};
-
-template<ratio_quantity_class Q>
-struct unit_ratio<Q>
-{
-    using type = ratio_type_t<Q>;
-};
-
-template<class Q>
 using numerator_t = std::remove_cvref_t<Q>::numerator_type;
 
 template<class Q>
 using denominator_t = std::remove_cvref_t<Q>::denominator_type;
 
 template<class Q>
-using numerator_ratio_t = unit_ratio<numerator_t<Q>>::type;
+using numerator_ratio_t = unit_ratio_t<numerator_t<Q>>;
 
 template<class Q>
-using denominator_ratio_t = unit_ratio<denominator_t<Q>>::type;
+using denominator_ratio_t = unit_ratio_t<denominator_t<Q>>;
 
 template<class From, class To>
 concept quotient_convertible_to =

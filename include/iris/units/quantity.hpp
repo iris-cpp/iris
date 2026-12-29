@@ -88,7 +88,7 @@ public:
         requires
             (!std::same_as<Self, Target>) &&
             quantity_family<Self, Target> &&
-            (std::floating_point<detail::value_type_t<Target>> || std::integral<T>)
+            detail::implicitly_convertible_value<T, detail::value_type_t<Target>>
     [[nodiscard]] constexpr
     operator Target(this Self const& self) noexcept
     {
@@ -101,7 +101,7 @@ template<class To, quantity_class Q>
 [[nodiscard]] constexpr To
 quantity_cast(Q const& q) noexcept
 {
-    return To{static_cast<detail::value_type_t<To>>(q.value)};
+    return To{detail::checked_cast<detail::value_type_t<To>>(q.value)};
 }
 
 // Declares the deduction guide for a quantity family, so that `DerivedClass{value}`

@@ -15,7 +15,10 @@
 #include <iris/type_list.hpp>
 
 #include <concepts>
+#include <limits>
 #include <type_traits>
+
+#include <cstdint>
 
 namespace iris::units {
 
@@ -86,9 +89,55 @@ concept ratio_quantity_family =
 
 namespace detail {
 
+template<class Factor, class T>
+concept factor_in_range =
+    static_cast<std::uintmax_t>(Factor::num / Factor::den) <= static_cast<std::uintmax_t>((std::numeric_limits<T>::max)());
+
+template<class FromValueT, class FromRatioT, class ToValueT, class ToRatioT>
+concept ratio_castable =
+    ratio_divisible_by<FromRatioT, ToRatioT> &&
+    (
+        std::floating_point<FromValueT> ||
+        std::floating_point<ToValueT> ||
+        factor_in_range<std::ratio_divide<FromRatioT, ToRatioT>, ToValueT>
+    );
+
 template<class From, class To>
 concept non_truncating_conversion =
-    non_truncating_ratio_conversion<value_type_t<From>, ratio_type_t<From>, value_type_t<To>, ratio_type_t<To>>;
+    implicitly_convertible_value<value_type_t<From>, value_type_t<To>> &&
+    non_truncating_ratio_conversion<value_type_t<From>, ratio_type_t<From>, value_type_t<To>, ratio_type_t<To>> &&
+    ratio_castable<value_type_t<From>, ratio_type_t<From>, value_type_t<To>, ratio_type_t<To>>;
+
+// Integers of different ratios are widened, since the conversion to the common ratio
+// multiplies the values
+template<class T, class RatioT, class U, class RatioU>
+struct common_ratio_value : sign_preserving_common_type<T, U> {};
+
+template<std::signed_integral T, class RatioT, std::signed_integral U, class RatioU>
+    requires (!std::ratio_equal_v<RatioT, RatioU>)
+struct common_ratio_value<T, RatioT, U, RatioU>
+{
+    using type = long long;
+};
+
+template<std::unsigned_integral T, class RatioT, std::unsigned_integral U, class RatioU>
+    requires (!std::ratio_equal_v<RatioT, RatioU>)
+struct common_ratio_value<T, RatioT, U, RatioU>
+{
+    using type = unsigned long long;
+};
+
+template<numeric_arithmetic To, class Factor, numeric_arithmetic From>
+[[nodiscard]] constexpr To checked_multiply_by_ratio(From value) noexcept
+{
+    if constexpr (std::floating_point<To>) {
+        return iris::multiply_by_ratio<To, Factor>(value);
+    } else if constexpr (std::floating_point<From>) {
+        return detail::checked_cast<To>(iris::multiply_by_ratio<From, Factor>(value));
+    } else {
+        return detail::checked_cast<To>(iris::detail::multiply_by_ratio_exactly<Factor>(value));
+    }
+}
 
 } // detail
 
@@ -101,12 +150,13 @@ template<
     requires
         iris::units::ratio_quantity_family<DerivedTT<T, RatioT, Rest...>, DerivedTT<U, RatioU, Rest...>> &&
         (!std::same_as<RatioT, RatioU>) &&
+        (!iris::units::mixed_signedness<T, U>) &&
         iris::ratio_divisible_by<RatioT, RatioU> &&
         requires { typename iris::common_ratio_t<RatioT, RatioU>; }
 struct std::common_type<DerivedTT<T, RatioT, Rest...>, DerivedTT<U, RatioU, Rest...>>
 {
     using type = DerivedTT<
-        std::common_type_t<T, U>,
+        typename iris::units::detail::common_ratio_value<T, RatioT, U, RatioU>::type,
         iris::common_ratio_t<RatioT, RatioU>,
         Rest...
     >;
@@ -169,21 +219,24 @@ template<class To, ratio_quantity_class Q>
     requires
         std::same_as<std::remove_cvref_t<To>, To> &&
         ratio_quantity_family<To, Q> &&
-        ratio_divisible_by<detail::ratio_type_t<Q>, detail::ratio_type_t<To>>
+        detail::ratio_castable<
+            detail::value_type_t<Q>, detail::ratio_type_t<Q>,
+            detail::value_type_t<To>, detail::ratio_type_t<To>
+        >
 [[nodiscard]] constexpr To
 quantity_cast(Q const& q) noexcept
 {
     using factor = std::ratio_divide<detail::ratio_type_t<Q>, detail::ratio_type_t<To>>;
-    return To{iris::multiply_by_ratio<detail::value_type_t<To>, factor>(q.value)};
+    return To{detail::checked_multiply_by_ratio<detail::value_type_t<To>, factor>(q.value)};
 }
 
 template<numeric_arithmetic ToValueT, positive_ratio ToRatioT, ratio_quantity_class Q>
-    requires ratio_divisible_by<detail::ratio_type_t<Q>, ToRatioT>
+    requires detail::ratio_castable<detail::value_type_t<Q>, detail::ratio_type_t<Q>, ToValueT, ToRatioT>
 [[nodiscard]] constexpr detail::rebind_ratio_t<Q, ToValueT, ToRatioT>
 quantity_cast(Q const& q) noexcept
 {
     using factor = std::ratio_divide<detail::ratio_type_t<Q>, ToRatioT>;
-    return detail::rebind_ratio_t<Q, ToValueT, ToRatioT>{iris::multiply_by_ratio<ToValueT, factor>(q.value)};
+    return detail::rebind_ratio_t<Q, ToValueT, ToRatioT>{detail::checked_multiply_by_ratio<ToValueT, factor>(q.value)};
 }
 
 template<class T, class RatioT>

@@ -165,6 +165,8 @@ TEST_CASE("multiply_by_ratio (integral)", "[ratio]")
     STATIC_CHECK(iris::multiply_by_ratio<int, std::ratio<5, 3>>(4) == 6);
     STATIC_CHECK(iris::multiply_by_ratio<int, std::ratio<5, 3>>(-4) == -6);
     STATIC_CHECK(iris::multiply_by_ratio<unsigned, std::ratio<5, 3>>(4U) == 6U);
+    STATIC_CHECK(iris::multiply_by_ratio<std::uint64_t, std::milli>(-1) == 0);
+    STATIC_CHECK(iris::multiply_by_ratio<std::uint64_t, std::ratio<2, 3>>(-1) == 0);
 }
 
 TEST_CASE("multiply_by_ratio (large values)", "[ratio]")

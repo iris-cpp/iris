@@ -7,6 +7,8 @@
 
 #include <iris/type_traits.hpp>
 
+#include <iris/bits/detail/int128.hpp>
+
 #include <bit>
 #include <concepts>
 #include <limits>
@@ -112,30 +114,33 @@ template<> inline constexpr std::string_view si_prefix<std::exa> = "E";
 
 namespace detail {
 
-// Long division in base 2, since `x_mod_den * num` may overflow
-[[nodiscard]] constexpr std::uintmax_t
-multiply_remainder_by_ratio(std::uintmax_t x_mod_den, std::uintmax_t num, std::uintmax_t den) noexcept
+template<positive_ratio RatioT, numeric_integral T>
+[[nodiscard]] constexpr auto multiply_by_ratio_exactly(T value) noexcept
 {
-    std::uintmax_t quotient = 0;
-    std::uintmax_t remainder = 0;
+    using wide = std::conditional_t<std::is_signed_v<T>, std::intmax_t, std::uintmax_t>;
+    constexpr wide den = static_cast<wide>(RatioT::den);
 
-    for (int bit = std::bit_width(num) - 1; bit >= 0; --bit) {
-        quotient *= 2;
-        remainder *= 2;
-        if (remainder >= den) {
-            remainder -= den;
-            ++quotient;
-        }
+    if constexpr (RatioT::num == 1 && RatioT::den != 1) {
+        return static_cast<std::intmax_t>(static_cast<wide>(value) / den);
 
-        if ((num >> bit) & 1) {
-            remainder += x_mod_den;
-            if (remainder >= den) {
-                remainder -= den;
-                ++quotient;
-            }
+    } else {
+        using exact = exact_integer_t<std::numeric_limits<T>::digits + std::bit_width(static_cast<std::uintmax_t>(RatioT::num))>;
+        constexpr exact num(RatioT::num);
+
+        if constexpr (RatioT::den == 1) {
+            return exact(value) * num;
+        } else if constexpr (
+            std::same_as<exact, int128> &&
+            detail::is_product_representable(RatioT::den - 1, RatioT::num)
+        ) {
+            // Avoids the 128-bit division
+            wide const quotient = static_cast<wide>(value) / den;
+            std::intmax_t const remainder = static_cast<std::intmax_t>(static_cast<wide>(value) % den);
+            return exact(quotient) * num + exact(remainder * RatioT::num / RatioT::den);
+        } else {
+            return exact(value) * num / exact(RatioT::den);
         }
     }
-    return quotient;
 }
 
 } // detail
@@ -145,6 +150,9 @@ template<numeric_arithmetic To, positive_ratio RatioT, numeric_arithmetic From>
 {
     if constexpr (RatioT::num == 1 && RatioT::den == 1) {
         return static_cast<To>(value);
+
+    } else if constexpr (std::integral<To> && std::integral<From>) {
+        return static_cast<To>(detail::multiply_by_ratio_exactly<RatioT>(value));
 
     } else {
         using common = symmetric_common_type_t<To, From, std::intmax_t>;
@@ -156,27 +164,6 @@ template<numeric_arithmetic To, positive_ratio RatioT, numeric_arithmetic From>
             return static_cast<To>(x * num);
         } else if constexpr (RatioT::num == 1) {
             return static_cast<To>(x / den);
-        } else if constexpr (std::integral<common>) {
-            // `x * num / den` may overflow even if the result is representable
-            common const quotient = x / den;
-            common const remainder = x % den;
-
-            if constexpr (detail::is_product_representable(RatioT::den - 1, RatioT::num)) {
-                return static_cast<To>(quotient * num + remainder * num / den);
-
-            } else {
-                if constexpr (std::signed_integral<common>) {
-                    if (remainder < 0) {
-                        return static_cast<To>(quotient * num - static_cast<common>(
-                            detail::multiply_remainder_by_ratio(static_cast<std::uintmax_t>(-remainder), RatioT::num, RatioT::den)
-                        ));
-                    }
-                }
-                return static_cast<To>(quotient * num + static_cast<common>(
-                    detail::multiply_remainder_by_ratio(static_cast<std::uintmax_t>(remainder), RatioT::num, RatioT::den)
-                ));
-            }
-
         } else {
             return static_cast<To>(x * num / den);
         }

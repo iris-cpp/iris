@@ -233,6 +233,7 @@ if(PROJECT_IS_TOP_LEVEL)
         set(
             IRIS_TEST_UNITS_TESTS
             concepts
+            conversion_rules
             quantity
             ratio_quantity
             cross_family
@@ -241,6 +242,7 @@ if(PROJECT_IS_TOP_LEVEL)
         foreach(test_name IN LISTS IRIS_TEST_UNITS_TESTS)
             iris_define_internal_subdir_test(units ${test_name} ${test_name}.cpp)
         endforeach()
+        iris_define_test_headers(iris_units_conversion_rules units/quantity_test.hpp)
         iris_define_test_headers(iris_units_quantity units/quantity_test.hpp)
         iris_define_test_headers(iris_units_ratio_quantity units/quantity_test.hpp)
         iris_define_test_headers(iris_units_cross_family units/quantity_test.hpp)

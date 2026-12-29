@@ -12,8 +12,14 @@
 
 #include <type_traits>
 #include <concepts>
+#include <ratio>
 
 namespace iris::units {
+
+template<class... Ts>
+concept mixed_signedness =
+    (std::signed_integral<Ts> || ...) &&
+    (std::unsigned_integral<Ts> || ...);
 
 template<class... Ts>
 concept compatible_value_type =
@@ -86,6 +92,35 @@ concept same_unit_class_impl =
         DerivedA
     >;
 
+template<class Q>
+struct unit_ratio
+{
+    using type = std::ratio<1>;
+};
+template<class Q>
+using unit_ratio_t = unit_ratio<Q>::type;
+
+template<class Q>
+    requires requires { typename unit_traits<std::remove_cvref_t<Q>>::ratio_type; }
+struct unit_ratio<Q>
+{
+    using type = unit_traits<std::remove_cvref_t<Q>>::ratio_type;
+};
+
+template<class T, class U>
+struct sign_preserving_common_type : std::common_type<T, U> {};
+template<class T, class U>
+using sign_preserving_common_type_t = sign_preserving_common_type<T, U>::type;
+
+// `std::common_type_t` of small unsigned integers is `int` due to the integral promotion
+template<std::unsigned_integral T, std::unsigned_integral U>
+struct sign_preserving_common_type<T, U> : std::make_unsigned<std::common_type_t<T, U>> {};
+
+template<class From, class To>
+concept implicitly_convertible_value =
+    std::floating_point<To> ||
+    (std::integral<From> && std::integral<To> && !mixed_signedness<From, To>);
+
 } // detail
 
 // `Derived = DerivedTT<T, ...>` is a unit class, i.e., a class
@@ -127,10 +162,12 @@ template<
     template<class...> class DerivedTT,
     class T, class U, class... Rest
 >
-    requires iris::units::unit_family_with<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>>
+    requires
+        iris::units::unit_family_with<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>> &&
+        (!iris::units::mixed_signedness<T, U>)
 struct std::common_type<DerivedTT<T, Rest...>, DerivedTT<U, Rest...>>
 {
-    using type = DerivedTT<std::common_type_t<T, U>, Rest...>;
+    using type = DerivedTT<iris::units::detail::sign_preserving_common_type_t<T, U>, Rest...>;
 };
 
 // A base unit and a derived unit have no common type
@@ -165,26 +202,12 @@ struct std::common_type<
 
 namespace iris::units {
 
-// The value type shared by the units in `Units...`, i.e., `symmetric_common_type_t`
-// of their value types
-template<class... Units>
-struct common_value_type
-{};
-template<class... Units>
-using common_value_type_t = common_value_type<Units...>::type;
-
-template<class... Units>
-    requires
-        unit_family<Units...> &&
-        compatible_value_type<detail::value_type_t<Units>...>
-struct common_value_type<Units...>
-    : symmetric_common_type<detail::value_type_t<Units>...>
-{};
-
-// The unit type of `First` rebound to the common value type of `First, Rest...`.
 template<class First, class... Rest>
     requires unit_family<First, Rest...>
-using common_unit_t = detail::rebind_t<First, common_value_type_t<First, Rest...>>;
+using common_unit_t = std::common_type_t<First, Rest...>;
+
+template<class First, class... Rest>
+using common_value_type_t = detail::value_type_t<common_unit_t<First, Rest...>>;
 
 } // iris::units
 

@@ -11,18 +11,24 @@
 #include <iris/type_traits.hpp>
 #include <iris/math.hpp>
 
+#include <iris/bits/detail/int128.hpp>
+
+#include <bit>
 #include <format>
 #include <numeric>
 #include <algorithm>
 #include <functional>
 #include <limits>
+#include <ratio>
 #include <type_traits>
 #include <concepts>
 #include <compare> // IWYU pragma: keep
 #include <utility>
 
+#include <cassert>
 #include <cmath> // IWYU pragma: keep
 #include <cstddef> // IWYU pragma: keep
+#include <cstdint>
 
 namespace iris::units::detail {
 
@@ -44,16 +50,128 @@ concept quantity_base_family =
     quantity_base_class<std::common_type_t<A, B>>;
 
 template<class First, class... Rest>
-using common_quantity_t = std::common_type_t<
-    rebind_t<First, symmetric_common_type_t<value_type_t<First>, value_type_t<Rest>...>>,
-    rebind_t<Rest, symmetric_common_type_t<value_type_t<First>, value_type_t<Rest>...>>...
->;
-
-template<class First, class... Rest>
 concept convertible_to_common_quantity =
     (quantity_base_family<First, Rest> && ...) &&
-    std::convertible_to<First, common_quantity_t<First, Rest...>> &&
-    (std::convertible_to<Rest, common_quantity_t<First, Rest...>> && ...);
+    (!mixed_signedness<value_type_t<First>, value_type_t<Rest>...>) &&
+    std::convertible_to<First, std::common_type_t<First, Rest...>> &&
+    (std::convertible_to<Rest, std::common_type_t<First, Rest...>> && ...);
+
+// ----------------------------------------------------
+
+inline void value_is_out_of_range() noexcept {}
+
+constexpr void expect_in_range(bool in_range) noexcept
+{
+    if consteval {
+        if (!in_range) detail::value_is_out_of_range(); // not a constant expression
+    } else {
+        assert(in_range);
+    }
+}
+
+template<std::integral To, std::floating_point From>
+[[nodiscard]] constexpr bool truncates_in_range(From value) noexcept
+{
+    constexpr From min = static_cast<From>((std::numeric_limits<To>::min)());
+    constexpr From end = static_cast<From>((std::numeric_limits<To>::max)() / 2 + 1) * 2; // `max + 1` may overflow
+    return (value >= min || value > min - 1) && value < end;
+}
+
+template<numeric_arithmetic To, class From>
+[[nodiscard]] constexpr To checked_cast(From value) noexcept
+{
+    if constexpr (std::integral<To>) {
+        if constexpr (std::floating_point<From>) {
+            bool const in_range = detail::truncates_in_range<To>(value);
+            detail::expect_in_range(in_range);
+            if (!in_range) {
+                if (value > 0) return (std::numeric_limits<To>::max)();
+                if (value < 0) return (std::numeric_limits<To>::min)();
+                return To{}; // NaN
+            }
+
+        } else {
+            using iris::detail::int128;
+            detail::expect_in_range(int128(static_cast<To>(value)) == int128(value));
+        }
+    }
+    return static_cast<To>(value);
+}
+
+// ----------------------------------------------------
+
+template<class Q, class Common>
+inline constexpr std::intmax_t unit_scale = std::ratio_divide<unit_ratio_t<Q>, unit_ratio_t<Common>>::num;
+
+template<class Q, class Common>
+inline constexpr int scaled_digits =
+    std::numeric_limits<value_type_t<Q>>::digits +
+    std::bit_width(static_cast<std::uintmax_t>(unit_scale<Q, Common>));
+
+template<class T>
+struct operands
+{
+    T first;
+    T second;
+};
+
+template<class Common, class A, class B>
+[[nodiscard]] constexpr auto exact_operands(A const& a, B const& b) noexcept
+{
+    using T = value_type_t<Common>;
+    if constexpr (std::floating_point<T>) {
+        return operands<T>{static_cast<Common>(a).value, static_cast<Common>(b).value};
+    } else {
+        using exact = iris::detail::exact_integer_t<(std::max)(scaled_digits<A, Common>, scaled_digits<B, Common>)>;
+        return operands<exact>{
+            exact(a.value) * exact(unit_scale<A, Common>),
+            exact(b.value) * exact(unit_scale<B, Common>)
+        };
+    }
+}
+
+// Avoids 128-bit comparison and division of 64-bit integers which are not scaled
+template<class Common, class A, class B>
+[[nodiscard]] constexpr auto common_operands(A const& a, B const& b) noexcept
+{
+    using T = value_type_t<Common>;
+    if constexpr (std::integral<T> && unit_scale<A, Common> == 1 && unit_scale<B, Common> == 1) {
+        return operands<T>{static_cast<T>(a.value), static_cast<T>(b.value)};
+    } else {
+        return detail::exact_operands<Common>(a, b);
+    }
+}
+
+template<numeric_arithmetic To, class T>
+[[nodiscard]] constexpr To divide(T a, T b) noexcept
+{
+    if constexpr (std::signed_integral<T>) {
+        using exact = iris::detail::exact_integer_t<std::numeric_limits<T>::digits + 1>;
+        if (b == -1) return detail::checked_cast<To>(-exact(a)); // `min / -1` is undefined
+    }
+    return detail::checked_cast<To>(a / b);
+}
+
+template<numeric_arithmetic To, class T>
+[[nodiscard]] constexpr To modulo(T a, T b) noexcept
+{
+    if constexpr (std::floating_point<T>) {
+        return std::fmod(a, b);
+    } else {
+        if constexpr (std::signed_integral<T>) {
+            if (b == -1) return To{}; // `min % -1` is undefined
+        }
+        return detail::checked_cast<To>(a % b);
+    }
+}
+
+template<class Q, class U>
+using scaled_t = rebind_t<Q, sign_preserving_common_type_t<value_type_t<Q>, U>>;
+
+template<class Q, class U>
+concept scalable_by = !mixed_signedness<value_type_t<Q>, U>;
+
+// ----------------------------------------------------
 
 // The part of a "quantity" which does not depend on how the values of different
 // specializations are converted to each other
@@ -90,8 +208,8 @@ public:
     [[nodiscard]] constexpr bool
     operator==(this Self const& self, Other const& other) noexcept
     {
-        using common = std::common_type_t<Self, Other>;
-        return static_cast<common>(self).value == static_cast<common>(other).value;
+        auto const [a, b] = detail::common_operands<std::common_type_t<Self, Other>>(self, other);
+        return a == b;
     }
 
     template<class Self, class Other>
@@ -99,8 +217,8 @@ public:
     [[nodiscard]] constexpr auto
     operator<=>(this Self const& self, Other const& other) noexcept
     {
-        using common = std::common_type_t<Self, Other>;
-        return static_cast<common>(self).value <=> static_cast<common>(other).value;
+        auto const [a, b] = detail::common_operands<std::common_type_t<Self, Other>>(self, other);
+        return a <=> b;
     }
 
     // ----------------------------------------------------
@@ -113,10 +231,16 @@ public:
     }
 
     template<quantity_base_class Self>
+        requires (!std::unsigned_integral<value_type_t<Self>>)
     [[nodiscard]] constexpr Self
     operator-(this Self const& self) noexcept
     {
-        return Self{static_cast<value_type_t<Self>>(-self.value)};
+        if constexpr (std::integral<T>) {
+            using exact = iris::detail::exact_integer_t<std::numeric_limits<T>::digits + 1>;
+            return Self{detail::checked_cast<T>(-exact(self.value))};
+        } else {
+            return Self{-self.value};
+        }
     }
 
     template<class Self>
@@ -124,8 +248,7 @@ public:
     constexpr Self&
     operator++(this Self& self) noexcept
     {
-        ++self.value;
-        return self;
+        return self = self + Self{T{1}};
     }
 
     template<class Self>
@@ -133,7 +256,9 @@ public:
     [[nodiscard]] constexpr Self
     operator++(this Self& self, int) noexcept
     {
-        return Self{self.value++};
+        Self const old = self;
+        ++self;
+        return old;
     }
 
     template<class Self>
@@ -141,8 +266,7 @@ public:
     constexpr Self&
     operator--(this Self& self) noexcept
     {
-        --self.value;
-        return self;
+        return self = self - Self{T{1}};
     }
 
     template<class Self>
@@ -150,7 +274,9 @@ public:
     [[nodiscard]] constexpr Self
     operator--(this Self& self, int) noexcept
     {
-        return Self{self.value--};
+        Self const old = self;
+        --self;
+        return old;
     }
 
     // ----------------------------------------------------
@@ -161,9 +287,8 @@ public:
     operator+(this Self const& self, Other const& other) noexcept
     {
         using result = std::common_type_t<Self, Other>;
-        return result{static_cast<value_type_t<result>>(
-            static_cast<result>(self).value + static_cast<result>(other).value
-        )};
+        auto const [a, b] = detail::exact_operands<result>(self, other);
+        return result{detail::checked_cast<value_type_t<result>>(a + b)};
     }
 
     template<class Self, quantity_base_class Other>
@@ -180,9 +305,8 @@ public:
     operator-(this Self const& self, Other const& other) noexcept
     {
         using result = std::common_type_t<Self, Other>;
-        return result{static_cast<value_type_t<result>>(
-            static_cast<result>(self).value - static_cast<result>(other).value
-        )};
+        auto const [a, b] = detail::exact_operands<result>(self, other);
+        return result{detail::checked_cast<value_type_t<result>>(a - b)};
     }
 
     template<class Self, quantity_base_class Other>
@@ -214,23 +338,30 @@ public:
     // ----------------------------------------------------
 
     template<class Self, numeric_arithmetic U>
+        requires scalable_by<Self, U>
     [[nodiscard]] constexpr auto
     operator*(this Self const& self, U scalar) noexcept
-        -> rebind_t<Self, std::common_type_t<value_type_t<Self>, U>>
+        -> scaled_t<Self, U>
     {
-        using common = std::common_type_t<value_type_t<Self>, U>;
-        return rebind_t<Self, common>{static_cast<common>(self.value * scalar)};
+        using common = value_type_t<scaled_t<Self, U>>;
+        if constexpr (std::integral<common>) {
+            using exact = iris::detail::exact_integer_t<std::numeric_limits<T>::digits + std::numeric_limits<U>::digits>;
+            return scaled_t<Self, U>{detail::checked_cast<common>(exact(self.value) * exact(scalar))};
+        } else {
+            return scaled_t<Self, U>{static_cast<common>(self.value) * static_cast<common>(scalar)};
+        }
     }
 
     // Scalar on the left (cannot use explicit object parameter)
     template<numeric_arithmetic U, quantity_base_class Q>
-        requires std::derived_from<Q, quantity_base> // depend on self type to avoid ODR
+        requires
+            std::derived_from<Q, quantity_base> && // depend on self type to avoid ODR
+            scalable_by<Q, U>
     [[nodiscard]] friend constexpr auto
     operator*(U scalar, Q const& q) noexcept
-        -> rebind_t<Q, std::common_type_t<value_type_t<Q>, U>>
+        -> scaled_t<Q, U>
     {
-        using common = std::common_type_t<value_type_t<Q>, U>;
-        return rebind_t<Q, common>{static_cast<common>(scalar * q.value)};
+        return q * scalar;
     }
 
     template<class Self, quantity_base_class Other>
@@ -239,12 +370,13 @@ public:
     // ----------------------------------------------------
 
     template<class Self, numeric_arithmetic U>
+        requires scalable_by<Self, U>
     [[nodiscard]] constexpr auto
     operator/(this Self const& self, U scalar) noexcept
-        -> rebind_t<Self, std::common_type_t<value_type_t<Self>, U>>
+        -> scaled_t<Self, U>
     {
-        using common = std::common_type_t<value_type_t<Self>, U>;
-        return rebind_t<Self, common>{static_cast<common>(self.value / scalar)};
+        using common = value_type_t<scaled_t<Self, U>>;
+        return scaled_t<Self, U>{detail::divide<common>(static_cast<common>(self.value), static_cast<common>(scalar))};
     }
 
     template<class Self, class Other>
@@ -253,9 +385,8 @@ public:
     operator/(this Self const& self, Other const& other) noexcept
     {
         using common = std::common_type_t<Self, Other>;
-        return static_cast<value_type_t<common>>(
-            static_cast<common>(self).value / static_cast<common>(other).value
-        );
+        auto const [a, b] = detail::common_operands<common>(self, other);
+        return detail::divide<value_type_t<common>>(a, b);
     }
 
     template<numeric_arithmetic U, quantity_base_class Q>
@@ -281,27 +412,23 @@ public:
     }
 
     template<class Self, numeric_arithmetic U>
-        requires std::integral<value_type_t<Self>> && std::integral<U>
+        requires scalable_by<Self, U>
     [[nodiscard]] constexpr auto
     operator%(this Self const& self, U scalar) noexcept
-        -> rebind_t<Self, std::common_type_t<value_type_t<Self>, U>>
+        -> scaled_t<Self, U>
     {
-        using common = std::common_type_t<value_type_t<Self>, U>;
-        return rebind_t<Self, common>{static_cast<common>(self.value % scalar)};
+        using common = value_type_t<scaled_t<Self, U>>;
+        return scaled_t<Self, U>{detail::modulo<common>(static_cast<common>(self.value), static_cast<common>(scalar))};
     }
 
     template<class Self, class Other>
-        requires
-            std::integral<value_type_t<Self>> &&
-            std::integral<value_type_t<Other>> &&
-            quantity_base_family<Self, Other>
+        requires quantity_base_family<Self, Other>
     [[nodiscard]] constexpr std::common_type_t<Self, Other>
     operator%(this Self const& self, Other const& other) noexcept
     {
         using result = std::common_type_t<Self, Other>;
-        return result{static_cast<value_type_t<result>>(
-            static_cast<result>(self).value % static_cast<result>(other).value
-        )};
+        auto const [a, b] = detail::common_operands<result>(self, other);
+        return result{detail::modulo<value_type_t<result>>(a, b)};
     }
 
     template<numeric_arithmetic U, quantity_base_class Q>
@@ -335,7 +462,7 @@ template<numeric_arithmetic ToValueT, detail::quantity_base_class Q>
 [[nodiscard]] constexpr detail::rebind_t<Q, ToValueT>
 quantity_cast(Q const& q) noexcept
 {
-    return detail::rebind_t<Q, ToValueT>{static_cast<ToValueT>(q.value)};
+    return detail::rebind_t<Q, ToValueT>{detail::checked_cast<ToValueT>(q.value)};
 }
 
 // --------------------------------------------------
@@ -413,8 +540,10 @@ template<detail::quantity_base_class Q>
 {
     if constexpr (std::unsigned_integral<detail::value_type_t<Q>>) {
         return q;
+    } else if constexpr (std::integral<detail::value_type_t<Q>>) {
+        return q.value < 0 ? -q : q;
     } else {
-        return Q{static_cast<detail::value_type_t<Q>>(std::abs(q.value))};
+        return Q{std::abs(q.value)};
     }
 }
 
@@ -429,7 +558,7 @@ template<detail::quantity_base_class A, detail::quantity_base_class B>
 (min)(A const& a, B const& b) noexcept
 {
     using result = std::common_type_t<A, B>;
-    return (std::min)(static_cast<result>(a), static_cast<result>(b));
+    return b < a ? static_cast<result>(b) : static_cast<result>(a);
 }
 
 // Returns by value, unlike `std::min`, since the result is in the common
@@ -456,7 +585,7 @@ template<detail::quantity_base_class A, detail::quantity_base_class B>
 (max)(A const& a, B const& b) noexcept
 {
     using result = std::common_type_t<A, B>;
-    return (std::max)(static_cast<result>(a), static_cast<result>(b));
+    return a < b ? static_cast<result>(b) : static_cast<result>(a);
 }
 
 // Returns by value, unlike `std::max`, since the result is in the common
@@ -479,11 +608,17 @@ template<detail::quantity_base_class A, detail::quantity_base_class B, class Com
 // available when a reference is wanted, but only for a single representation.
 template<detail::quantity_base_class Q, detail::quantity_base_class Lo, detail::quantity_base_class Hi>
     requires detail::convertible_to_common_quantity<Q, Lo, Hi>
-[[nodiscard]] constexpr detail::common_quantity_t<Q, Lo, Hi>
+[[nodiscard]] constexpr std::common_type_t<Q, Lo, Hi>
 clamp(Q const& v, Lo const& lo, Hi const& hi) noexcept
 {
-    using result = detail::common_quantity_t<Q, Lo, Hi>;
-    return std::clamp(static_cast<result>(v), static_cast<result>(lo), static_cast<result>(hi));
+    using result = std::common_type_t<Q, Lo, Hi>;
+    if constexpr (std::integral<detail::value_type_t<result>>) {
+        if (v < lo) return static_cast<result>(lo);
+        if (hi < v) return static_cast<result>(hi);
+        return static_cast<result>(v);
+    } else {
+        return std::clamp(static_cast<result>(v), static_cast<result>(lo), static_cast<result>(hi));
+    }
 }
 
 // Returns by value, unlike `std::clamp`, since the result is in the common
@@ -492,12 +627,12 @@ clamp(Q const& v, Lo const& lo, Hi const& hi) noexcept
 template<detail::quantity_base_class Q, detail::quantity_base_class Lo, detail::quantity_base_class Hi, class Comp>
     requires
         detail::convertible_to_common_quantity<Q, Lo, Hi> &&
-        std::strict_weak_order<Comp&, detail::common_quantity_t<Q, Lo, Hi> const&, detail::common_quantity_t<Q, Lo, Hi> const&>
-[[nodiscard]] constexpr detail::common_quantity_t<Q, Lo, Hi>
+        std::strict_weak_order<Comp&, std::common_type_t<Q, Lo, Hi> const&, std::common_type_t<Q, Lo, Hi> const&>
+[[nodiscard]] constexpr std::common_type_t<Q, Lo, Hi>
 clamp(Q const& v, Lo const& lo, Hi const& hi, Comp&& comp)
-    noexcept(std::is_nothrow_invocable_v<Comp&, detail::common_quantity_t<Q, Lo, Hi> const&, detail::common_quantity_t<Q, Lo, Hi> const&>)
+    noexcept(std::is_nothrow_invocable_v<Comp&, std::common_type_t<Q, Lo, Hi> const&, std::common_type_t<Q, Lo, Hi> const&>)
 {
-    using result = detail::common_quantity_t<Q, Lo, Hi>;
+    using result = std::common_type_t<Q, Lo, Hi>;
     return std::clamp(static_cast<result>(v), static_cast<result>(lo), static_cast<result>(hi), std::forward<Comp>(comp));
 }
 
@@ -509,7 +644,13 @@ template<detail::quantity_base_class A, detail::quantity_base_class B>
 midpoint(A a, B b) noexcept
 {
     using result = std::common_type_t<A, B>;
-    return result{std::midpoint(static_cast<result>(a).value, static_cast<result>(b).value)};
+    auto const [from, to] = detail::exact_operands<result>(a, b);
+    if constexpr (std::integral<detail::value_type_t<result>>) {
+        using exact = std::remove_const_t<decltype(from)>;
+        return result{detail::checked_cast<detail::value_type_t<result>>(from + (to - from) / exact(2))};
+    } else {
+        return result{std::midpoint(from, to)};
+    }
 }
 
 template<detail::quantity_base_class A, detail::quantity_base_class B, numeric_arithmetic T>

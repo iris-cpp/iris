@@ -106,7 +106,6 @@ TEST_CASE("A / B", "[units][cross_family]")
     STATIC_CHECK(!has_divide<meter<int>, Second<int>>);
     STATIC_CHECK(!has_divide<Count<int>, meter<double>>);
     STATIC_CHECK(!has_divide<Pixel<double>, MinPrefMax<double>>);
-    STATIC_CHECK(std::same_as<decltype(meter<int>{} / kilometer<int>{}), int>);
 }
 
 TEST_CASE("application", "[units][cross_family]")
@@ -263,6 +262,8 @@ TEST_CASE("quantity operations", "[units][cross_family]")
     STATIC_CHECK(std::same_as<decltype(2 * PxPerM{}), PxPerM>);
     STATIC_CHECK((2 * PxPerM{3.0}).value == 6.0);
     STATIC_CHECK((PxPerM{3.0} / 2).value == 1.5);
+    CHECK((PxPerM{3.5} % 2).value == 1.5);
+    CHECK((MPerS{12.5} % KmPerH{36.0}).value == 2.5);
 
     STATIC_CHECK(iris::units::max(KmPerH{36.0}, MPerS{9.0}).value == 10.0);
     STATIC_CHECK(iris::units::clamp(MPerS{20.0}, MPerS{0.0}, KmPerH{36.0}).value == 10.0);
@@ -274,8 +275,11 @@ TEST_CASE("quantity operations", "[units][cross_family]")
         MPerS& ref = (v += KmPerH{36.0});
         CHECK(&ref == &v);
         CHECK(v.value == 11.0);
+    }
+    {
+        MPerS v{1.5};
         v *= 2;
-        CHECK(v.value == 22.0);
+        CHECK(v.value == 3.0);
     }
 
     CHECK(std::hash<PxPerM>{}(PxPerM{3.14}) == std::hash<double>{}(3.14));
@@ -285,7 +289,6 @@ TEST_CASE("quantity operations", "[units][cross_family]")
     STATIC_CHECK(!has_plus<PxPerM, double>);
     STATIC_CHECK(!has_equal<PxPerM, PxPerEm>);
     STATIC_CHECK(!has_less<PxPerM, double>);
-    STATIC_CHECK(!has_modulo<PxPerM, PxPerM>);
 }
 
 TEST_CASE("numeric_limits", "[units][cross_family]")
