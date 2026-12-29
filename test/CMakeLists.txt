@@ -216,6 +216,7 @@ if(PROJECT_IS_TOP_LEVEL)
             run_length_sequence
             bitset
             math
+            ratio
             strong_index
             typed_index_vector
         )
