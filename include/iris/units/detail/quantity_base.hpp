@@ -5,6 +5,7 @@
 
 #include <iris/config.hpp> // IWYU pragma: keep
 
+#include <iris/units/format_traits.hpp>
 #include <iris/units/traits.hpp>
 
 #include <iris/type_traits.hpp>
@@ -524,9 +525,14 @@ struct std::hash<Q>
 template<iris::units::detail::quantity_base_class Q, class CharT>
 struct std::formatter<Q, CharT> : std::formatter<iris::units::detail::value_type_t<Q>, CharT>
 {
-    auto format(Q const& q, auto& ctx) const
+    template<class Context>
+    Context::iterator format(Q const& q, Context& ctx) const
     {
-        return std::formatter<iris::units::detail::value_type_t<Q>, CharT>::format(q.value, ctx);
+        auto out = std::formatter<iris::units::detail::value_type_t<Q>, CharT>::format(q.value, ctx);
+        if constexpr (iris::units::has_unit_symbol<Q, CharT>) {
+            out = std::ranges::copy(iris::units::unit_symbol_v<Q, CharT>, std::move(out)).out;
+        }
+        return out;
     }
 };
 

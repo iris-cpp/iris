@@ -2,6 +2,7 @@
 
 #include "quantity_test.hpp"
 
+#include <iris/units/format_traits.hpp>
 #include <iris/units/quantity.hpp>
 
 #include <catch2/catch_template_test_macros.hpp>
@@ -490,6 +491,12 @@ struct RelativeLength final : iris::units::quantity<T>
     using iris::units::quantity<T>::quantity;
 };
 IRIS_UNITS_QUANTITY(, RelativeLength);
+
+template<std::floating_point T, class CharT>
+struct iris::units::unit_format_traits<RelativeLength<T>, CharT>
+{
+    static constexpr CharT base_symbol[] = {'e', 'm', '\0'};
+};
 
 template<std::floating_point T>
 struct AbsoluteLength final : iris::units::quantity<T>
@@ -1063,6 +1070,16 @@ TEST_CASE("hash", "[units][quantity]")
 
 // -------------------------------------------------------
 
+TEST_CASE("unit symbol", "[units][quantity]")
+{
+    STATIC_CHECK(iris::units::has_unit_symbol<RelativeLength<double>>);
+    STATIC_CHECK(!iris::units::has_unit_symbol<AbsoluteLength<double>>);
+    STATIC_CHECK(iris::units::unit_symbol_v<RelativeLength<double>> == "em");
+    STATIC_CHECK(iris::units::unit_symbol_v<RelativeLength<double>, wchar_t> == L"em");
+}
+
+// -------------------------------------------------------
+
 TEMPLATE_TEST_CASE("format", "[units][quantity]", int, long long, unsigned, short, float, double)
 {
     using Q = my_quantity<TestType>;
@@ -1096,6 +1113,14 @@ TEST_CASE("format (floating point specs)", "[units][quantity]")
     CHECK(std::format("{:e}", Q{1.5}) == "1.500000e+00");
     CHECK(std::format("{:8.3f}|", Q{1.5}) == "   1.500|");
     CHECK(std::format("{}", Q{-0.0}) == "-0");
+}
+
+TEST_CASE("format (unit symbol)", "[units][quantity]")
+{
+    CHECK(std::format("{}", RelativeLength<double>{0.5}) == "0.5em");
+    CHECK(std::format("{:.2f}", RelativeLength<double>{0.5}) == "0.50em");
+    CHECK(std::format(L"{}", RelativeLength<double>{0.5}) == L"0.5em");
+    CHECK(std::format("{}", AbsoluteLength<double>{0.5}) == "0.5");
 }
 
 TEST_CASE("format (argument forms)", "[units][quantity]")

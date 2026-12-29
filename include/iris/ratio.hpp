@@ -82,6 +82,45 @@ struct common_ratio<A, B>
 
 namespace detail {
 
+template<class RatioT, class CharT>
+struct ratio_format_traits;
+
+template<class CharT>
+struct ratio_format_traits<std::nano, CharT>
+{
+    static constexpr CharT short_prefix = 'n';
+};
+
+template<class CharT>
+struct ratio_format_traits<std::micro, CharT>
+{
+    static constexpr CharT short_prefix = 'u';
+};
+
+template<class CharT>
+struct ratio_format_traits<std::milli, CharT>
+{
+    static constexpr CharT short_prefix = 'm';
+};
+
+template<class CharT>
+struct ratio_format_traits<std::centi, CharT>
+{
+    static constexpr CharT short_prefix = 'c';
+};
+
+template<class CharT>
+struct ratio_format_traits<std::kilo, CharT>
+{
+    static constexpr CharT short_prefix = 'k';
+};
+
+} // detail
+
+// --------------------------------------------------------------------
+
+namespace detail {
+
 // Long division in base 2, since `x_mod_den * num` may overflow
 [[nodiscard]] constexpr std::uintmax_t
 multiply_remainder_by_ratio(std::uintmax_t x_mod_den, std::uintmax_t num, std::uintmax_t den) noexcept
